@@ -9,6 +9,18 @@ jobs:
       - uses: actions/checkout@v4
       - run: cmake -B build -A x64
       - run: cmake --build build --config Release --parallel
+      # The pages, drawn with made-up things: there is no game here.
+      - shell: pwsh
+        run: |
+          $p = Start-Process build/Release/WinIV.exe -ArgumentList "--shots","shots" -PassThru -Wait
+          Get-ChildItem shots
+          if (Test-Path shots/problem.txt) { Get-Content shots/problem.txt }
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: shots
       - uses: actions/upload-artifact@v4
         with:
           name: WinIV

@@ -121,6 +121,7 @@ public:
     static constexpr const char* loose = "game folder";
     static bool looksRight(const fs::path& p);
     static std::optional<fs::path> locate(const fs::path& p);
+    Library() = default;
     Library(const fs::path& root, uint64_t& memo);
     /// A file inside the .img archives. The episode's own version comes first.
     const Item* find(const std::string& name, const std::string& episode) const;
