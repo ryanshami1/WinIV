@@ -215,8 +215,8 @@ size_t inflate(const uint8_t* in, size_t n, uint8_t* out, size_t room) {
             int s = b.symbol(lit); if (s < 0) return o; if (s == 256) break;
             if (s < 256) { if (o >= room) return o; out[o++] = uint8_t(s); continue; }
             s -= 257; if (s >= 29) return o; size_t l = size_t(lbase[s] + b.get(lmore[s]));
-            int d = b.symbol(dist); if (d < 0 || d >= 30) return o; size_t far = size_t(dbase[d] + b.get(dmore[d]));
-            if (far > o) return o; l = std::min(l, room - o); for (; l; l--, o++) out[o] = out[o - far];
+            int d = b.symbol(dist); if (d < 0 || d >= 30) return o; size_t gap = size_t(dbase[d] + b.get(dmore[d]));
+            if (gap > o) return o; l = std::min(l, room - o); for (; l; l--, o++) out[o] = out[o - gap];
         }
     }
     return o;
