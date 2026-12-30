@@ -32,7 +32,19 @@ jobs:
         with:
           name: pictures
           path: shots
+      # What Windows' own virus scanner says about the finished programs.
+      - shell: pwsh
+        run: |
+          $m = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          if (-not (Test-Path $m)) { Write-Output "SCAN no scanner here"; exit 0 }
+          & $m -SignatureUpdate | Select-Object -Last 2 | ForEach-Object { "SCAN update: $_" }
+          foreach ($s in Get-MpComputerStatus -ErrorAction SilentlyContinue) { "SCAN signatures $($s.AntivirusSignatureVersion) from $($s.AntivirusSignatureLastUpdated)" }
+          foreach ($f in Get-ChildItem build/Release/*.exe) {
+            & $m -Scan -ScanType 3 -File $f.FullName -DisableRemediation | ForEach-Object { "SCAN $($f.Name): $_" }
+            "SCAN $($f.Name) result $LASTEXITCODE, $((Get-FileHash $f).Hash)"
+          }
+          exit 0
       - uses: actions/upload-artifact@v4
         with:
           name: WinIV
-          path: build/Release/*.exe
+          path: build/Release/WinIV.exe
