@@ -16,6 +16,17 @@ jobs:
           Get-ChildItem shots
           if (Test-Path shots/problem.txt) { Get-Content shots/problem.txt }
           exit $p.ExitCode
+      # The real window, opened the usual way. Without a game it asks for the folder.
+      - shell: pwsh
+        run: |
+          $p = Start-Process build/Release/WinIV.exe -PassThru
+          Start-Sleep 6
+          $p.Refresh()
+          if ($p.HasExited) { Write-Output "error: it closed by itself with $($p.ExitCode)"; exit 1 }
+          "title: '$($p.MainWindowTitle)', answers: $($p.Responding)"
+          if ($p.MainWindowTitle -ne "WinIV" -or -not $p.Responding) { Write-Output "error: not the right window"; exit 1 }
+          [void]$p.CloseMainWindow()
+          if (-not $p.WaitForExit(8000)) { Write-Output "error: it doesn't close"; $p.Kill(); exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
