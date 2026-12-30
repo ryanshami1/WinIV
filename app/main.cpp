@@ -1,6 +1,8 @@
 // WinIV: the window and its pages.
 #include "gpu.h"
+#include "../src/more.h"
 #include <dwmapi.h>
+#include <mmsystem.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
@@ -25,14 +27,42 @@ static std::wstring bytes(size_t n) { wchar_t b[40]; if (n < 1000) swprintf(b, 4
 struct Scroll { float at = 0; };
 struct Hit { Box b; Act click; std::function<void(float, float, float, float)> drag; std::function<void(float)> wheel; Act twice; };
 /// What an opened file turned into.
-struct Content { enum What { plain, scene, pictures, text } what = plain; Scene model; std::vector<std::pair<std::string, Picture>> sheet; std::vector<std::wstring> lines; std::string note; };
+struct Content { enum What { plain, scene, pictures, text, sound, bank } what = plain; Scene model; std::vector<std::pair<std::string, Picture>> sheet; std::vector<std::wstring> lines; std::string note, unit; iv::Sound sound; std::optional<iv::SoundBank> bank; };
+/// Plays one sound. Windows' oldest sound calls are enough for that, and every version has them.
+class Speaker {
+public:
+    ~Speaker() { stop(); }
+    void play(iv::Sound s, double from = 0) { stop(); sound = std::move(s); begin(from); }
+    void stop() { if (out) { waveOutReset(out); waveOutUnprepareHeader(out, &head, sizeof head); waveOutClose(out); out = nullptr; } paused = false; }
+    void toggle() { if (!sound.rate) return; if (!playing() && !paused) { begin(at() >= length() - 0.05 ? 0 : at()); return; } if (paused) waveOutRestart(out); else waveOutPause(out); paused = !paused; }
+    void seek(double t) { bool p = paused; stop(); begin(t); if (p && out) { waveOutPause(out); paused = true; } }
+    bool playing() const { return out && !paused && !(head.dwFlags & WHDR_DONE); }
+    bool loaded() const { return sound.rate > 0; }
+    double length() const { return sound.seconds(); }
+    double at() const { if (!out) return start; MMTIME t{}; t.wType = TIME_SAMPLES; waveOutGetPosition(out, &t, sizeof t); double n = t.wType == TIME_SAMPLES ? t.u.sample : t.wType == TIME_BYTES ? t.u.cb / 4.0 : 0; return std::min(length(), start + n / sound.rate); }
+    void forget() { stop(); sound = {}; start = 0; }
+private:
+    void begin(double t) {
+        if (!sound.rate || sound.samples.empty()) return; start = std::clamp(t, 0.0, length()); size_t n = sound.samples.size() / 2, a = std::min(n - 1, size_t(start * sound.rate)); WAVEFORMATEX f{WAVE_FORMAT_PCM, 2, DWORD(sound.rate), DWORD(sound.rate) * 4, 4, 16, 0};
+        if (waveOutOpen(&out, WAVE_MAPPER, &f, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) { out = nullptr; throw iv::Problem("Windows has nowhere to play sound."); } head = {}; head.lpData = reinterpret_cast<LPSTR>(sound.samples.data() + 2 * a); head.dwBufferLength = DWORD((n - a) * 4); waveOutPrepareHeader(out, &head, sizeof head); waveOutWrite(out, &head, sizeof head);
+    }
+    HWAVEOUT out = nullptr; WAVEHDR head{}; iv::Sound sound; double start = 0; bool paused = false;
+};
+static std::wstring clock(double s) { int t = int(s); wchar_t b[24]; swprintf(b, 24, L"%d:%02d", t / 60, t % 60); return b; }
 using Reader = std::function<std::shared_ptr<Content>(const iv::Library&, const iv::Item&)>;
 
+static void put(Content& c, const std::string& all) { std::wstringstream s(wide(all)); for (std::wstring l; std::getline(s, l);) { while (!l.empty() && l.back() == L'\r') l.pop_back(); std::replace(l.begin(), l.end(), L'\t', L' '); c.lines.push_back(l.substr(0, 600)); } c.what = Content::text; }
+/// Names found once for a game and shared by every file that is opened.
+static const iv::Names& namesOf(const iv::Library& lib) { static std::mutex m; static std::map<const iv::Library*, std::unique_ptr<iv::Names>> all; std::lock_guard g(m); auto& n = all[&lib]; if (!n) n = std::make_unique<iv::Names>(lib); return *n; }
 static std::shared_ptr<Content> readItem(const iv::Library& lib, const iv::Item& i) {
     auto c = std::make_shared<Content>();
+    if (i.kind == iv::Kind::script && lib.key) { auto& n = namesOf(lib); auto s = iv::readScript(i.load(), *lib.key, [&](uint32_t h) { return n.model(h); }, [&](const std::string& w) { return n.word(w, i.episode); }); put(*c, s.text); c->unit = iv::stem(i.name); return c; }
+    if (iv::extension(i.name) == "gxt") { auto w = iv::Words::open(i.load()); if (!w) throw iv::Problem("This text couldn't be read."); for (auto& t : w->tables) for (auto& l : t.lines) { wchar_t b[40]; swprintf(b, 40, L"%-9ls%08X   ", wide(t.name).c_str(), l.key); auto s = wide(l.text); std::replace(s.begin(), s.end(), L'\n', L' '); c->lines.push_back(b + s.substr(0, 600)); } c->what = Content::text; return c; }
+    if (i.kind == iv::Kind::audio) { auto d = i.load(); if (auto t = iv::openTrack(d, iv::stem(i.name))) { c->sound = std::move(*t); c->what = Content::sound; } else if (auto b = iv::SoundBank::open(std::move(d))) { c->bank = std::move(b); c->what = Content::bank; } else c->note = "This file has no sound in it that WinIV knows."; return c; }
+    if (i.kind == iv::Kind::collision) { c->model.model = iv::openCollision(lib, i); if (c->model.model.meshes.empty()) { c->note = "There are no shapes in this one."; return c; } for (auto& [n, t] : c->model.model.textures) c->model.pictures[n] = {t.width, t.height, t.pixels()}; c->what = Content::scene; c->unit = "surfaces"; return c; }
     if (i.kind == iv::Kind::model) { c->model.model = iv::openModel(lib, i); if (c->model.model.meshes.empty()) { c->note = "There's nothing to draw in this one."; return c; } for (auto& [n, t] : c->model.model.textures) { c->model.pictures[n] = {t.width, t.height, t.pixels()}; t.data = {}; } c->what = Content::scene; }
     else if (i.kind == iv::Kind::texture) { for (auto& t : iv::openTextures(i)) c->sheet.push_back({t.name, {t.width, t.height, t.pixels()}}); c->what = Content::pictures; if (c->sheet.empty()) { c->what = Content::plain; c->note = "There are no pictures in this one."; } }
-    else if (i.kind == iv::Kind::text && iv::extension(i.name) != "gxt") { std::wstringstream s(wide(iv::openText(i))); for (std::wstring l; std::getline(s, l);) { while (!l.empty() && l.back() == L'\r') l.pop_back(); std::replace(l.begin(), l.end(), L'\t', L' '); c->lines.push_back(l.substr(0, 600)); } c->what = Content::text; }
+    else if (i.kind == iv::Kind::text && iv::extension(i.name) != "gxt") put(*c, iv::openText(i));
     else c->note = "WinIV can't show this kind yet. You can save it as a file.";
     return c;
 }
@@ -66,7 +96,7 @@ class App {
 public:
     enum class Page { start, files };
     HWND hwnd = nullptr; std::unique_ptr<Gpu> gpu; float w = 1280, h = 800, scale = 1; bool direct = false, calm = false;
-    std::shared_ptr<iv::Library> lib; Page page = Page::start; int kind = -1; std::string archive; std::wstring search; std::vector<size_t> shown; size_t item = SIZE_MAX; std::shared_ptr<Content> content; Camera camera; int picture = 0;
+    std::shared_ptr<iv::Library> lib; Page page = Page::start; int kind = -1; std::string archive; std::wstring search; std::vector<size_t> shown; size_t item = SIZE_MAX; std::shared_ptr<Content> content; Camera camera; int picture = 0, chosen = -1; Speaker speaker;
     std::wstring notice; bool busy = false, opening = false; std::string trouble; Reader reader = readItem;
 
     void start() { if (auto f = settings(); !f.empty()) return load(iv::path(f)); for (auto& g : guesses()) if (auto p = iv::Library::locate(g)) return load(*p); }
@@ -82,7 +112,7 @@ public:
         for (size_t i = 0; i < lib->items.size(); i++) { auto& x = lib->items[i]; if (kind >= 0 && int(x.kind) != kind) continue; if (!archive.empty() && x.archive != archive) continue; if (!q.empty() && iv::lower(x.name).find(q) == std::string::npos) continue; shown.push_back(i); }
     }
     void open(size_t n) {
-        item = n; content.reset(); trouble.clear(); camera = {}; picture = 0; lines.at = names.at = 0; opening = true; gpu->forgetPicture(); gpu->forgetScene(); int t = ++ticket; auto l = lib;
+        item = n; content.reset(); trouble.clear(); speaker.forget(); chosen = -1; camera = {}; picture = 0; lines.at = names.at = 0; opening = true; gpu->forgetPicture(); gpu->forgetScene(); int t = ++ticket; auto l = lib;
         work([this, n, t, l]() -> Act { std::shared_ptr<Content> c; try { c = reader(*l, l->items[n]); } catch (const std::exception& e) { c = std::make_shared<Content>(); c->note = e.what(); } return [this, c, t] { if (t != ticket) return; opening = false; content = c; }; });
     }
 
@@ -92,7 +122,7 @@ public:
         hits.clear(); gpu->begin(scale); float t = calm ? 1 : std::min(1.0f, float(now() - since) / 0.45f), ease = 1 - std::pow(1 - t, 4.0f); gpu->fade = 1;
         if (!lib) setup(); else { header(); gpu->fade = ease; float dx = (1 - ease) * 70; if (page == Page::start) startPage(28 + dx); else filesPage(28 + dx); gpu->fade = 1; }
         if (!notice.empty()) { float x = gpu->width(notice, 13) + 28; Box b{w - x - 28, 32, x, 32}; gpu->fill(b, look::cobalt); gpu->text(notice, b, 13, 0xFFFFFF, 1, 400, 1); tap(b, [this] { notice.clear(); }); }
-        moving = t < 1 || busy || opening; return gpu->end();
+        moving = t < 1 || busy || opening || speaker.playing(); return gpu->end();
     }
     void setup() {
         float x = std::max(40.0f, w * 0.12f), y = h * 0.2f; gpu->logo({x, y, 92, 92}, true); gpu->text(L"WinIV", {x + 116, y - 6, 400, 100}, 64, 0xFFFFFF, 1, 200);
@@ -124,16 +154,28 @@ public:
         bx = button(L"save the file", bx, by, [this] { saveRaw(); }) + 8; if (opening || !content) { gpu->fill(area, look::panel); dots(area.x + 20, area.y + area.h / 2, std::max(60.0f, area.w - 40)); gpu->text(d, {v.x, v.y + 32, v.w, 20}, 13, 0xFFFFFF, look::dim); return; }
         auto& c = *content;
         switch (c.what) {
-        case Content::scene: { d += L"   " + number(c.model.model.triangles()) + L" triangles   " + number(c.model.pictures.size()) + (c.model.pictures.size() == 1 ? L" texture" : L" textures"); gpu->scene(c.model, area, camera); button(L"save as a 3D model", bx, by, [this] { saveModel(); });
+        case Content::scene: { d += L"   " + number(c.model.model.triangles()) + L" triangles   " + number(c.model.pictures.size()) + (!c.unit.empty() ? L" " + wide(c.unit) : c.model.pictures.size() == 1 ? L" texture" : L" textures"); gpu->scene(c.model, area, camera); button(L"save as a 3D model", bx, by, [this] { saveModel(); });
             Hit m; m.b = area; m.drag = [this](float dx, float dy, float, float) { camera.turn -= dx * 0.01f; camera.tilt = std::clamp(camera.tilt + dy * 0.01f, -1.5f, 1.5f); }; m.wheel = [this](float n) { camera.zoom = std::clamp(camera.zoom * std::pow(0.88f, n), 0.08f, 6.0f); }; m.twice = [this] { camera = {}; }; hits.push_back(m); break; }
         case Content::pictures: { picture = std::clamp(picture, 0, int(c.sheet.size()) - 1); auto& p = c.sheet[size_t(picture)]; d += L"   " + wide(p.first) + L"   " + std::to_wstring(p.second.width) + L" \u00D7 " + std::to_wstring(p.second.height); float side = c.sheet.size() > 1 && area.w > 300 ? 170.0f : 0.0f; gpu->fill(area, look::panel); gpu->picture(p.second, {area.x + 12, area.y + 12, area.w - side - 24, area.h - 24});
             if (side > 0) list({area.x + area.w - side, area.y, side, area.h}, names, c.sheet.size(), 30, [&](size_t n, Box r, bool o) { bool on = int(n) == picture; if (on) gpu->fill(r, look::cobalt); else if (o) gpu->fill(r, 0xFFFFFF, 0.09f); gpu->text(wide(c.sheet[n].first), {r.x + 8, r.y, r.w - 16, r.h}, 12); }, [this](size_t n) { picture = int(n); });
             button(L"save the picture", bx, by, [this] { savePicture(); }); break; }
         case Content::text: d += L"   " + number(c.lines.size()) + L" lines"; gpu->fill(area, look::panel); list({area.x, area.y + 6, area.w, area.h - 12}, lines, c.lines.size(), 18, [&](size_t n, Box r, bool) { gpu->text(std::to_wstring(n + 1), {r.x, r.y, 46, r.h}, 12, 0xFFFFFF, 0.3f, 400, 2, false, true); gpu->text(c.lines[n], {r.x + 58, r.y, r.w - 66, r.h}, 13, 0xFFFFFF, 0.9f, 400, 0, false, true); }, nullptr); break;
+        case Content::sound: d += L"   " + clock(c.sound.seconds()) + L"   " + number(size_t(c.sound.rate)) + L" Hz"; gpu->fill(area, look::panel); wave(area, c.sound); player(area, [this] { auto k = content; speaker.play(k->sound); }); button(L"save as WAV", bx, by, [this] { auto k = content; saveSound(iv::stem(lib->items[item].name), [k] { return k->sound; }); }); break;
+        case Content::bank: { auto& e = c.bank->entries; d += L"   " + number(e.size()) + (e.size() == 1 ? L" sound" : L" sounds"); gpu->fill(area, look::panel);
+            list({area.x, area.y, area.w, area.h - 64}, names, e.size(), 30, [&](size_t n, Box r, bool o) { bool on = int(n) == chosen; if (on) gpu->fill(r, look::cobalt); else if (o) gpu->fill(r, 0xFFFFFF, 0.09f); wchar_t b[16]; swprintf(b, 16, L"%08x", e[n].hash); gpu->text(b, {r.x + 14, r.y, 120, r.h}, 13, 0xFFFFFF, 1, 400, 0, false, true); swprintf(b, 16, L"%.1f s", e[n].seconds()); gpu->text(b, {r.x + 140, r.y, 80, r.h}, 13, 0xFFFFFF, look::dim); }, [this](size_t n) { chosen = int(n); playChosen(); });
+            player(area, [this] { if (chosen < 0) chosen = 0; playChosen(); }); if (chosen >= 0) button(L"save as WAV", bx, by, [this] { auto k = content; size_t n = size_t(chosen); char b[12]; snprintf(b, sizeof b, "%08x", k->bank->entries[n].hash); saveSound(b, [k, n] { return k->bank->decode(k->bank->entries[n]); }); }); break; }
         default: gpu->fill(area, look::panel); gpu->text(wide(c.note), {area.x + 20, area.y + 20, area.w - 40, area.h - 40}, 16, 0xFFFFFF, look::dim, 400, 0, true);
         }
         gpu->text(d, {v.x, v.y + 32, v.w, 20}, 13, 0xFFFFFF, look::dim);
     }
+    void playChosen() { speaker.forget(); try { speaker.play(content->bank->decode(content->bank->entries[size_t(chosen)])); } catch (const std::exception& e) { notice = wide(e.what()); } }
+    /// The outline of a sound, loud parts tall.
+    void wave(Box a, const iv::Sound& s) { size_t n = s.samples.size() / 2; if (!n) return; float mid = a.y + (a.h - 64) / 2, room = (a.h - 64) / 2 - 20; int bars = std::max(1, int((a.w - 40) / 4)); for (int i = 0; i < bars; i++) { size_t from = n * size_t(i) / size_t(bars), to = std::max(from + 1, n * size_t(i + 1) / size_t(bars)), step = std::max<size_t>(1, (to - from) / 40); int top = 0; for (size_t k = from; k < to && k < n; k += step) top = std::max({top, std::abs(int(s.samples[2 * k])), std::abs(int(s.samples[2 * k + 1]))}); float h = std::max(1.0f, room * float(top) / 32768); bool past = speaker.loaded() && speaker.at() / speaker.length() > double(i) / bars; gpu->fill({a.x + 20 + float(i) * 4, mid - h, 3, h * 2}, past ? 0x3D7BFF : 0xFFFFFF, past ? 1 : 0.35f); } }
+    void player(Box a, Act first) {
+        float y = a.y + a.h - 50; bool on = speaker.playing(); button(on ? L"pause" : L"play", a.x + 14, y, [this, first] { try { if (speaker.loaded()) speaker.toggle(); else first(); } catch (const std::exception& e) { notice = wide(e.what()); } }); Box bar{a.x + 96, y, a.w - 96 - 124, 32}; if (bar.w < 20) return; gpu->fill({bar.x, y + 14, bar.w, 4}, 0xFFFFFF, 0.2f); double n = speaker.length(), t = speaker.at();
+        if (n > 0) { float k = float(t / n) * bar.w; gpu->fill({bar.x, y + 14, k, 4}, 0x3D7BFF); gpu->fill({bar.x + k - 3, y + 8, 6, 16}, 0xFFFFFF); Hit h; h.b = bar; auto go = [this, bar, n](float x) { try { speaker.seek(std::clamp((x - bar.x) / bar.w, 0.0f, 1.0f) * n); } catch (const std::exception& e) { notice = wide(e.what()); } }; h.drag = [go](float dx, float, float x, float) { if (dx != 0) go(x); }; h.click = [this, go] { go(mx); }; hits.push_back(h); }
+        gpu->text(clock(t) + L" / " + clock(n), {bar.x + bar.w + 12, y, 104, 32}, 13, 0xFFFFFF, look::dim); }
+    void saveSound(const std::string& name, std::function<iv::Sound()> f) { save(wide(name) + L".wav", L"wav", [f](const fs::path& p) { auto d = f().wav(); std::ofstream o(p, std::ios::binary); o.write(reinterpret_cast<const char*>(d.data()), std::streamsize(d.size())); o.flush(); if (!o) throw iv::Problem("The file couldn't be written."); }); }
     /// The five dots that run across a Windows Phone while it works.
     void dots(float x, float y, float k) { if (calm) { gpu->fill({x, y, k, 4}, look::cobalt); return; } for (int n = 0; n < 5; n++) { float t = float(std::fmod(now() / 2.4 + 10 - n * 0.045, 1.0)) * 1.25f; if (t > 1) continue; float u = 2 * t - 1, p = 0.5f + 0.5f * (0.35f * u + 0.65f * u * u * u); gpu->fill({x + p * (k - 5), y, 5, 5}, 0x3D7BFF); } }
     float button(const std::wstring& s, float x, float y, Act go) { float k = gpu->width(s, 13) + 28; Box b{x, y, k, 32}; gpu->fill(b, look::cobalt); if (over(b)) gpu->frame(b, 0xFFFFFF, 0.7f, 2); gpu->text(s, b, 13, 0xFFFFFF, 1, 400, 1); tap(b, go); return x + k; }
@@ -184,15 +226,16 @@ private:
 static int shots(const fs::path& to) {
     fs::create_directories(to); App a; a.direct = a.calm = true; a.gpu = std::make_unique<Gpu>(true); a.gpu->offscreen(1280, 800); auto shoot = [&](const char* n) { a.draw(); a.gpu->savePng(to / n); }; shoot("1-setup.png");
     auto l = std::make_shared<iv::Library>(); l->root = L"C:\\Games\\Grand Theft Auto IV\\GTAIV"; auto t = to / "sample.txt"; { std::ofstream o(t); for (int i = 0; i < 300; i++) o << "line " << i << ", a made-up file to try the text page\n"; }
-    const std::pair<const char*, iv::Kind> made[] = {{"cube.wdr", iv::Kind::model}, {"checks.wtd", iv::Kind::texture}, {"sample.txt", iv::Kind::text}, {"walk.wad", iv::Kind::animation}, {"start.sco", iv::Kind::script}};
-    for (int i = 0; i < 400; i++) { auto& m = made[size_t(i) % 5]; iv::Item x; x.name = i < 5 ? m.first : std::to_string(i) + m.first; x.file = x.name; x.archive = i < 200 ? "pc/models/cdimages/sample.img" : "pc/data/maps/made up.img"; x.size = size_t(i) * 7919 + 300; x.kind = m.second; x.loose = t; l->items.push_back(x); } l->archives = {{"pc/models/cdimages/sample.img", 0, 200}, {"pc/data/maps/made up.img", 200, 200}};
+    const std::pair<const char*, iv::Kind> made[] = {{"cube.wdr", iv::Kind::model}, {"checks.wtd", iv::Kind::texture}, {"sample.txt", iv::Kind::text}, {"walk.wad", iv::Kind::animation}, {"start.sco", iv::Kind::script}, {"music", iv::Kind::audio}, {"bank", iv::Kind::collision}};
+    for (int i = 0; i < 400; i++) { auto& m = made[size_t(i) % 7]; iv::Item x; x.name = i < 7 ? m.first : std::to_string(i) + m.first; x.file = x.name; x.archive = i < 200 ? "pc/models/cdimages/sample.img" : "pc/data/maps/made up.img"; x.size = size_t(i) * 7919 + 300; x.kind = m.second; x.loose = t; l->items.push_back(x); } l->archives = {{"pc/models/cdimages/sample.img", 0, 200}, {"pc/data/maps/made up.img", 200, 200}};
     Picture checks{128, 128, iv::Data(128 * 128 * 4)}; for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) { auto p = &checks.rgba[size_t(y * 128 + x) * 4]; bool on = (x / 16 + y / 16) % 2; p[0] = on ? 246 : 2; p[1] = on ? 80 : 164; p[2] = on ? 34 : 239; p[3] = uint8_t(255 - y); }
-    a.reader = [checks](const iv::Library& b, const iv::Item& i) { if (i.kind != iv::Kind::model && i.kind != iv::Kind::texture) return readItem(b, i); auto c = std::make_shared<Content>(); if (i.kind == iv::Kind::texture) { c->what = Content::pictures; c->sheet = {{"checks", checks}, {"checks again", checks}}; return c; }
+    a.reader = [checks](const iv::Library& b, const iv::Item& i) { auto c = std::make_shared<Content>(); if (i.kind == iv::Kind::audio) { c->what = Content::sound; c->sound.rate = 32000; for (int k = 0; k < 320000; k++) { auto v = int16_t(20000 * std::sin(k * 0.05) * std::fabs(std::sin(k * 0.00003))); c->sound.samples.push_back(v); c->sound.samples.push_back(v); } return c; }
+        if (i.kind == iv::Kind::collision) { c->what = Content::bank; c->bank.emplace(); for (uint32_t k = 0; k < 40; k++) { iv::SoundBank::Entry e; e.hash = k * 0x1234567; e.rate = 24000; e.samples = 9000 * (k + 1); c->bank->entries.push_back(e); } return c; } if (i.kind != iv::Kind::model && i.kind != iv::Kind::texture) return readItem(b, i); if (i.kind == iv::Kind::texture) { c->what = Content::pictures; c->sheet = {{"checks", checks}, {"checks again", checks}}; return c; }
         c->what = Content::scene; auto q = checks; for (size_t k = 3; k < q.rgba.size(); k += 4) q.rgba[k] = 255; c->model.pictures["checks"] = q; iv::Mesh m; m.material.textures[iv::Material::diffuse] = "checks";
         for (int s = 0; s < 6; s++) { int ax = s / 2; float d = s % 2 ? 1.f : -1.f; for (int k = 0; k < 4; k++) { float v[3], n[3] = {0, 0, 0}; v[ax] = d; n[ax] = d; v[(ax + 1) % 3] = k & 1 ? 1.f : -1.f; v[(ax + 2) % 3] = k & 2 ? 1.f : -1.f; iv::Vertex p; p.at = {v[0], v[1], v[2]}; p.normal = {n[0], n[1], n[2]}; p.u = float(k & 1); p.v = float(k >> 1); m.vertices.push_back(p); } uint16_t o = uint16_t(s * 4); for (int k : {0, 1, 2, 2, 1, 3}) m.indices.push_back(uint16_t(o + k)); }
         c->model.model.meshes.push_back(m); c->model.model.low = {-1, -1, -1}; c->model.model.high = {1, 1, 1}; return c; };
     a.take(l); shoot("2-start.png"); a.go(App::Page::files); shoot("3-files.png"); a.open(0); shoot("4-model.png"); saveObj(a.content->model, to / "cube.obj"); a.open(1); shoot("5-pictures.png"); a.open(2); shoot("6-text.png"); a.open(3); shoot("7-other.png"); a.type(L'9'); shoot("8-search.png");
-    a.type(27); a.w = 960; a.h = 600; a.scale = 1.5f; a.gpu->offscreen(1440, 900); a.open(0); shoot("9-smaller window, bigger text.png");
+    a.type(27); a.open(5); shoot("a-sound.png"); a.open(6); a.chosen = 2; shoot("b-bank.png"); a.w = 960; a.h = 600; a.scale = 1.5f; a.gpu->offscreen(1440, 900); a.open(0); shoot("9-smaller window, bigger text.png");
     if (safeName("..\\..\\x/y") != ".._.._x_y" || safeName("..") != "_" || safeName("nul") != "_nul") return 5; if (a.shown.size() != 400) return 3; a.type(L'9'); bool less = a.shown.size() < 400 && !a.shown.empty(); a.type(8); return less && a.shown.size() == 400 ? 0 : 4;
 }
 

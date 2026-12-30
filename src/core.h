@@ -125,6 +125,7 @@ public:
     Library(const fs::path& root, uint64_t& memo);
     /// A file inside the .img archives. The episode's own version comes first.
     const Item* find(const std::string& name, const std::string& episode) const;
+    std::shared_ptr<Key> key;
     fs::path root;
     std::vector<Item> items;
     std::vector<Archive> archives;

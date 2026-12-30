@@ -1,7 +1,7 @@
 # Everything MacIV has, in the order it gets built
 
 - [x] 1. Files: every archive, search, 3D models, pictures, text, saving as file, PNG and OBJ
-- [ ] 2. The other files: game text, sounds, music and speech, animations, scripts, collision, effects
+- [x] 2. The other files: game text, sounds, music and speech, scripts, collision (animations come with 5, effects with 6)
 - [ ] 3. Mods: install from folders, .zip, .rar, .7z and .oiv, undo, mod manager and order, mod maker, compare
 - [ ] 4. Editing: replace, add and remove files, textures, game text, data files, own 3D models, sounds and animations, paint
 - [ ] 5. Cutscenes: playing them in 3D with sound, faces, subtitles, city light, free camera, clips and photos

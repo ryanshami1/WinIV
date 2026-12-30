@@ -260,7 +260,7 @@ std::optional<fs::path> Library::locate(const fs::path& p) { if (looksRight(p)) 
 
 Library::Library(const fs::path& where, uint64_t& memo) {
     auto r = locate(where); if (!r) throw Problem("That folder doesn't have GTAIV.exe and pc/anim/cuts.img in it."); root = *r;
-    Key key = Key::find(root / "GTAIV.exe", root / "pc/anim/cuts.img", memo);
+    Key key = Key::find(root / "GTAIV.exe", root / "pc/anim/cuts.img", memo); this->key = std::make_shared<Key>(key);
     std::vector<std::string> packed; std::vector<std::pair<std::string, size_t>> plain; std::error_code e;
     for (fs::recursive_directory_iterator i(root, fs::directory_options::skip_permission_denied, e), z; i != z; i.increment(e)) {
         if (e) break; std::error_code q; if (i->is_symlink(q) || !i->is_regular_file(q)) continue;
