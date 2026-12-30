@@ -25,27 +25,32 @@ static std::wstring bytes(size_t n) { wchar_t b[40]; if (n < 1000) swprintf(b, 4
 struct Scroll { float at = 0; };
 struct Hit { Box b; Act click; std::function<void(float, float, float, float)> drag; std::function<void(float)> wheel; Act twice; };
 /// What an opened file turned into.
-struct Content { enum What { plain, scene, pictures, text } what = plain; Scene model; std::vector<std::pair<std::string, Picture>> pictures; std::vector<std::wstring> lines; std::string note; };
+struct Content { enum What { plain, scene, pictures, text } what = plain; Scene model; std::vector<std::pair<std::string, Picture>> sheet; std::vector<std::wstring> lines; std::string note; };
 using Reader = std::function<std::shared_ptr<Content>(const iv::Library&, const iv::Item&)>;
 
 static std::shared_ptr<Content> readItem(const iv::Library& lib, const iv::Item& i) {
     auto c = std::make_shared<Content>();
     if (i.kind == iv::Kind::model) { c->model.model = iv::openModel(lib, i); if (c->model.model.meshes.empty()) { c->note = "There's nothing to draw in this one."; return c; } for (auto& [n, t] : c->model.model.textures) { c->model.pictures[n] = {t.width, t.height, t.pixels()}; t.data = {}; } c->what = Content::scene; }
-    else if (i.kind == iv::Kind::texture) { for (auto& t : iv::openTextures(i)) c->pictures.push_back({t.name, {t.width, t.height, t.pixels()}}); c->what = Content::pictures; if (c->pictures.empty()) { c->what = Content::plain; c->note = "There are no pictures in this one."; } }
+    else if (i.kind == iv::Kind::texture) { for (auto& t : iv::openTextures(i)) c->sheet.push_back({t.name, {t.width, t.height, t.pixels()}}); c->what = Content::pictures; if (c->sheet.empty()) { c->what = Content::plain; c->note = "There are no pictures in this one."; } }
     else if (i.kind == iv::Kind::text && iv::extension(i.name) != "gxt") { std::wstringstream s(wide(iv::openText(i))); for (std::wstring l; std::getline(s, l);) { while (!l.empty() && l.back() == L'\r') l.pop_back(); std::replace(l.begin(), l.end(), L'\t', L' '); c->lines.push_back(l.substr(0, 600)); } c->what = Content::text; }
     else c->note = "WinIV can't show this kind yet. You can save it as a file.";
     return c;
 }
-/// Writes the model as OBJ with its pictures beside it. Up is y, as most programs have it.
+/// Names inside the game's files can be anything in a mod, so only a plain file name is left of them.
+static std::string safeName(const std::string& s) {
+    std::string n; for (char c : s.substr(0, 100)) n += static_cast<unsigned char>(c) < 32 || strchr("\\/:*?\"<>|", c) ? '_' : c; while (!n.empty() && (n.back() == '.' || n.back() == ' ')) n.pop_back();
+    auto base = iv::lower(n.substr(0, n.find('.'))); bool taken = base == "con" || base == "prn" || base == "aux" || base == "nul" || (base.size() == 4 && (base.rfind("com", 0) == 0 || base.rfind("lpt", 0) == 0)); return n.empty() || taken ? "_" + n : n;
+}
+/// Writes the model as OBJ with its pictures in a folder beside it. Up is y, as most programs have it.
 static void saveObj(const Scene& s, const fs::path& to) {
-    std::ofstream o(to, std::ios::binary), m(fs::path(to).replace_extension(".mtl"), std::ios::binary); if (!o || !m) throw iv::Problem("The file couldn't be written."); o << "mtllib " << iv::text(fs::path(to).replace_extension(".mtl").filename()) << "\n"; size_t base = 1, k = 0; char b[200];
+    std::ofstream o(to, std::ios::binary), m(fs::path(to).replace_extension(".mtl"), std::ios::binary); if (!o || !m) throw iv::Problem("The file couldn't be written."); o << "mtllib " << iv::text(fs::path(to).replace_extension(".mtl").filename()) << "\n"; size_t base = 1, k = 0; char b[200]; auto folder = fs::path(to.stem()) += "_textures";
     for (auto& x : s.model.meshes) {
         auto t = x.material.textures.find(iv::Material::diffuse); std::string tex = t != x.material.textures.end() && s.pictures.count(t->second) ? t->second : "";
-        m << "newmtl m" << k << "\nKd 1 1 1\n"; if (!tex.empty()) m << "map_Kd " << tex << ".png\n"; o << "o part" << k << "\n";
+        m << "newmtl m" << k << "\nKd 1 1 1\n"; if (!tex.empty()) m << "map_Kd " << iv::text(folder) << "/" << safeName(tex) << ".png\n"; o << "o part" << k << "\n";
         for (auto& v : x.vertices) { snprintf(b, sizeof b, "v %g %g %g\nvt %g %g\nvn %g %g %g\n", v.at.x, v.at.z, -v.at.y, v.u, 1 - v.v, v.normal.x, v.normal.z, -v.normal.y); o << b; }
         o << "usemtl m" << k++ << "\n"; for (size_t i = 0; i + 2 < x.indices.size(); i += 3) { o << "f"; for (size_t j = 0; j < 3; j++) { size_t n = base + x.indices[i + j]; o << " " << n << "/" << n << "/" << n; } o << "\n"; } base += x.vertices.size();
     }
-    o.flush(); m.flush(); if (!o || !m) throw iv::Problem("The file couldn't be written completely."); for (auto& [n, p] : s.pictures) writePng(to.parent_path() / iv::path(n + ".png"), p.width, p.height, p.rgba.data());
+    o.flush(); m.flush(); if (!o || !m) throw iv::Problem("The file couldn't be written completely."); if (!s.pictures.empty()) fs::create_directories(to.parent_path() / folder); for (auto& [n, p] : s.pictures) writePng(to.parent_path() / folder / iv::path(safeName(n) + ".png"), p.width, p.height, p.rgba.data());
 }
 
 /// Places where the game usually is. Only looks.
@@ -121,8 +126,8 @@ public:
         switch (c.what) {
         case Content::scene: { d += L"   " + number(c.model.model.triangles()) + L" triangles   " + number(c.model.pictures.size()) + L" textures"; gpu->scene(c.model, area, camera); button(L"save as a 3D model", bx, by, [this] { saveModel(); });
             Hit m; m.b = area; m.drag = [this](float dx, float dy, float, float) { camera.turn -= dx * 0.01f; camera.tilt = std::clamp(camera.tilt + dy * 0.01f, -1.5f, 1.5f); }; m.wheel = [this](float n) { camera.zoom = std::clamp(camera.zoom * std::pow(0.88f, n), 0.08f, 6.0f); }; m.twice = [this] { camera = {}; }; hits.push_back(m); break; }
-        case Content::pictures: { picture = std::clamp(picture, 0, int(c.pictures.size()) - 1); auto& p = c.pictures[size_t(picture)]; d += L"   " + wide(p.first) + L"   " + std::to_wstring(p.second.width) + L" \u00D7 " + std::to_wstring(p.second.height); float side = c.pictures.size() > 1 && area.w > 300 ? 170.0f : 0.0f; gpu->fill(area, look::panel); gpu->picture(p.second, {area.x + 12, area.y + 12, area.w - side - 24, area.h - 24});
-            if (side > 0) list({area.x + area.w - side, area.y, side, area.h}, names, c.pictures.size(), 30, [&](size_t n, Box r, bool o) { bool on = int(n) == picture; if (on) gpu->fill(r, look::cobalt); else if (o) gpu->fill(r, 0xFFFFFF, 0.09f); gpu->text(wide(c.pictures[n].first), {r.x + 8, r.y, r.w - 16, r.h}, 12); }, [this](size_t n) { picture = int(n); });
+        case Content::pictures: { picture = std::clamp(picture, 0, int(c.sheet.size()) - 1); auto& p = c.sheet[size_t(picture)]; d += L"   " + wide(p.first) + L"   " + std::to_wstring(p.second.width) + L" \u00D7 " + std::to_wstring(p.second.height); float side = c.sheet.size() > 1 && area.w > 300 ? 170.0f : 0.0f; gpu->fill(area, look::panel); gpu->picture(p.second, {area.x + 12, area.y + 12, area.w - side - 24, area.h - 24});
+            if (side > 0) list({area.x + area.w - side, area.y, side, area.h}, names, c.sheet.size(), 30, [&](size_t n, Box r, bool o) { bool on = int(n) == picture; if (on) gpu->fill(r, look::cobalt); else if (o) gpu->fill(r, 0xFFFFFF, 0.09f); gpu->text(wide(c.sheet[n].first), {r.x + 8, r.y, r.w - 16, r.h}, 12); }, [this](size_t n) { picture = int(n); });
             button(L"save the picture", bx, by, [this] { savePicture(); }); break; }
         case Content::text: d += L"   " + number(c.lines.size()) + L" lines"; gpu->fill(area, look::panel); list({area.x, area.y + 6, area.w, area.h - 12}, lines, c.lines.size(), 18, [&](size_t n, Box r, bool) { gpu->text(std::to_wstring(n + 1), {r.x, r.y, 46, r.h}, 12, 0xFFFFFF, 0.3f, 400, 2, false, true); gpu->text(c.lines[n], {r.x + 58, r.y, r.w - 66, r.h}, 13, 0xFFFFFF, 0.9f, 400, 0, false, true); }, nullptr); break;
         default: gpu->fill(area, look::panel); gpu->text(wide(c.note), {area.x + 20, area.y + 20, area.w - 40, area.h - 40}, 16, 0xFFFFFF, look::dim, 400, 0, true);
@@ -166,7 +171,7 @@ private:
     }
     void saveRaw() { auto l = lib; size_t n = item; save(wide(l->items[n].name), nullptr, [l, n](const fs::path& p) { auto d = l->items[n].load(); std::ofstream o(p, std::ios::binary); o.write(reinterpret_cast<const char*>(d.data()), std::streamsize(d.size())); o.flush(); if (!o) throw iv::Problem("The file couldn't be written."); }); }
     void saveModel() { auto c = content; save(wide(iv::stem(lib->items[item].name)) + L".obj", L"obj", [c](const fs::path& p) { saveObj(c->model, p); }); }
-    void savePicture() { auto c = content; size_t n = size_t(picture); save(wide(c->pictures[n].first) + L".png", L"png", [c, n](const fs::path& p) { auto& q = c->pictures[n].second; writePng(p, q.width, q.height, q.rgba.data()); }); }
+    void savePicture() { auto c = content; size_t n = size_t(picture); save(wide(c->sheet[n].first) + L".png", L"png", [c, n](const fs::path& p) { auto& q = c->sheet[n].second; writePng(p, q.width, q.height, q.rgba.data()); }); }
     std::optional<fs::path> ask(IFileDialog* d) { if (d->Show(hwnd) != S_OK) return {}; ComPtr<IShellItem> i; PWSTR p = nullptr; if (FAILED(d->GetResult(&i)) || FAILED(i->GetDisplayName(SIGDN_FILESYSPATH, &p))) return {}; fs::path o(p); CoTaskMemFree(p); return o; }
     std::optional<fs::path> pickFolder() { ComPtr<IFileOpenDialog> d; if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) return {}; d->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM); d->SetTitle(L"Choose your GTA IV folder"); return ask(d.Get()); }
     std::optional<fs::path> pickSave(const std::wstring& name, const wchar_t* ext) { ComPtr<IFileSaveDialog> d; if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) return {}; std::wstring n = name; for (auto& c : n) if (wcschr(L"\\/:*?\"<>|", c)) c = L'_'; d->SetFileName(n.c_str()); if (ext) d->SetDefaultExtension(ext); d->SetOptions(FOS_OVERWRITEPROMPT | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST); return ask(d.Get()); }
@@ -182,13 +187,13 @@ static int shots(const fs::path& to) {
     const std::pair<const char*, iv::Kind> made[] = {{"cube.wdr", iv::Kind::model}, {"checks.wtd", iv::Kind::texture}, {"sample.txt", iv::Kind::text}, {"walk.wad", iv::Kind::animation}, {"start.sco", iv::Kind::script}};
     for (int i = 0; i < 400; i++) { auto& m = made[size_t(i) % 5]; iv::Item x; x.name = i < 5 ? m.first : std::to_string(i) + m.first; x.file = x.name; x.archive = i < 200 ? "pc/models/cdimages/sample.img" : "pc/data/maps/made up.img"; x.size = size_t(i) * 7919 + 300; x.kind = m.second; x.loose = t; l->items.push_back(x); } l->archives = {{"pc/models/cdimages/sample.img", 0, 200}, {"pc/data/maps/made up.img", 200, 200}};
     Picture checks{128, 128, iv::Data(128 * 128 * 4)}; for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) { auto p = &checks.rgba[size_t(y * 128 + x) * 4]; bool on = (x / 16 + y / 16) % 2; p[0] = on ? 246 : 2; p[1] = on ? 80 : 164; p[2] = on ? 34 : 239; p[3] = uint8_t(255 - y); }
-    a.reader = [checks](const iv::Library& b, const iv::Item& i) { if (i.kind != iv::Kind::model && i.kind != iv::Kind::texture) return readItem(b, i); auto c = std::make_shared<Content>(); if (i.kind == iv::Kind::texture) { c->what = Content::pictures; c->pictures = {{"checks", checks}, {"checks again", checks}}; return c; }
+    a.reader = [checks](const iv::Library& b, const iv::Item& i) { if (i.kind != iv::Kind::model && i.kind != iv::Kind::texture) return readItem(b, i); auto c = std::make_shared<Content>(); if (i.kind == iv::Kind::texture) { c->what = Content::pictures; c->sheet = {{"checks", checks}, {"checks again", checks}}; return c; }
         c->what = Content::scene; auto q = checks; for (size_t k = 3; k < q.rgba.size(); k += 4) q.rgba[k] = 255; c->model.pictures["checks"] = q; iv::Mesh m; m.material.textures[iv::Material::diffuse] = "checks";
         for (int s = 0; s < 6; s++) { int ax = s / 2; float d = s % 2 ? 1.f : -1.f; for (int k = 0; k < 4; k++) { float v[3], n[3] = {0, 0, 0}; v[ax] = d; n[ax] = d; v[(ax + 1) % 3] = k & 1 ? 1.f : -1.f; v[(ax + 2) % 3] = k & 2 ? 1.f : -1.f; iv::Vertex p; p.at = {v[0], v[1], v[2]}; p.normal = {n[0], n[1], n[2]}; p.u = float(k & 1); p.v = float(k >> 1); m.vertices.push_back(p); } uint16_t o = uint16_t(s * 4); for (int k : {0, 1, 2, 2, 1, 3}) m.indices.push_back(uint16_t(o + k)); }
         c->model.model.meshes.push_back(m); c->model.model.low = {-1, -1, -1}; c->model.model.high = {1, 1, 1}; return c; };
     a.take(l); shoot("2-start.png"); a.go(App::Page::files); shoot("3-files.png"); a.open(0); shoot("4-model.png"); saveObj(a.content->model, to / "cube.obj"); a.open(1); shoot("5-pictures.png"); a.open(2); shoot("6-text.png"); a.open(3); shoot("7-other.png"); a.type(L'9'); shoot("8-search.png");
     a.type(27); a.w = 960; a.h = 600; a.scale = 1.5f; a.gpu->offscreen(1440, 900); a.open(0); shoot("9-smaller window, bigger text.png");
-    if (a.shown.size() != 400) return 3; a.type(L'9'); bool less = a.shown.size() < 400 && !a.shown.empty(); a.type(8); return less && a.shown.size() == 400 ? 0 : 4;
+    if (safeName("..\\..\\x/y") != ".._.._x_y" || safeName("..") != "_" || safeName("nul") != "_nul") return 5; if (a.shown.size() != 400) return 3; a.type(L'9'); bool less = a.shown.size() < 400 && !a.shown.empty(); a.type(8); return less && a.shown.size() == 400 ? 0 : 4;
 }
 
 static App* app = nullptr;
