@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>WinIV</title>
+  <rect width="1024" height="1024" fill="#fff"/>
+  <rect x="92" y="92" width="408" height="408" fill="#f25022"/>
+  <rect x="524" y="92" width="408" height="408" fill="#7fba00"/>
+  <rect x="92" y="524" width="408" height="408" fill="#00a4ef"/>
+  <rect x="524" y="524" width="408" height="408" fill="#ffb900"/>
+  <!-- the same letters as in MacIV's logo -->
+  <path fill="#000" transform="translate(512 512) scale(1.3) translate(-512 -590)" d="M266 430V750H362V430ZM410 430L526 750H642L758 430H656L584 640L512 430Z"/>
+</svg>

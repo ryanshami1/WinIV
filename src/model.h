@@ -1,0 +1,38 @@
+// WinIV: models and pictures.
+#pragma once
+#include "core.h"
+
+namespace iv {
+struct Vec3 { float x = 0, y = 0, z = 0; };
+struct Vertex { Vec3 at, normal{0, 0, 1}; float u = 0, v = 0; uint32_t color = 0xFFFFFFFF; };
+/// `bucket` is the game's own order: 0 solid, 1 see-through, 2 decal, 3 cut-out.
+struct Material { std::string shader; int bucket = 0; std::map<uint32_t, std::string> textures; static constexpr uint32_t diffuse = 0x2B5170FD; };
+struct Mesh { std::vector<Vertex> vertices; std::vector<uint16_t> indices; Material material; bool skinned = false; int bone = 0; };
+
+constexpr uint32_t DXT1 = 0x31545844, DXT3 = 0x33545844, DXT5 = 0x35545844;
+struct Texture {
+    std::string name; int width = 0, height = 0; uint32_t format = 0; int levels = 1; Data data;
+    static size_t bytes(uint32_t format, int w, int h);
+    std::string formatName() const;
+    /// The biggest level as red, green, blue, alpha.
+    Data pixels() const;
+};
+using Textures = std::map<uint32_t, Texture>;
+
+/// A rotation and a place, as three rows of four.
+struct Matrix { float m[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}}; Vec3 point(Vec3 p) const; Vec3 turn(Vec3 p) const; Matrix operator*(const Matrix& b) const; };
+
+Textures textures(const Resource& r, size_t at = 0);
+Textures embedded(const Resource& r, size_t drawable);
+std::vector<Mesh> meshes(const Resource& r, size_t drawable, const std::vector<Material>& inherit = {});
+std::vector<Matrix> skeleton(const Resource& r, size_t drawable);
+std::vector<Material> materials(const Resource& r, size_t drawable);
+
+/// Everything needed to show a file.
+struct Model { std::vector<Mesh> meshes; std::map<std::string, Texture> textures; Vec3 low, high; size_t triangles() const; };
+Model openModel(const Library& lib, const Item& item);
+/// A .wtd's pictures, by name.
+std::vector<Texture> openTextures(const Item& item);
+/// Text files as UTF-8. The game writes them the Western Windows way.
+std::string openText(const Item& item, size_t most = 400000);
+} // namespace iv

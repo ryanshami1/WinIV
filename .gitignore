@@ -1,0 +1,14 @@
+build/
+.DS_Store
+# never commit game files or keys
+*.img
+*.rpf
+*.wdr
+*.wdd
+*.wft
+*.wtd
+*.wad
+*.gxt
+*.cut
+*.exe
+*.bin
