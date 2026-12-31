@@ -192,6 +192,9 @@ void Town::change(const std::function<void(Story&)>& go) { if (!story) return; i
 void Town::keyHere() { auto t = picked(); if (!t) return; auto a = *t; change([&](Story& s) { s.put(Story::Key{"", time, a.at, a.turn, a.act, a.limbs}, a.id); }); }
 void Town::shoot() { change([&](Story& s) { s.put(Story::Shot{"", time, eye, yaw, pitch, fov}); }); if (story) for (auto& s : story->shots) if (std::abs(s.time - time) < Story::close) mark = s.id; through = true; }
 void Town::sayHere() { auto id = newId(); change([&](Story& s) { s.lines.push_back({id, time, 3, "new line"}); std::stable_sort(s.lines.begin(), s.lines.end(), [](auto& a, auto& b) { return a.time < b.time; }); }); mark = id; }
+void Town::cueHere(const std::string& sound, const std::string& title, double length, float volume, const std::string& who, bool said, bool speech) {
+    if (!story) return; auto id = newId(); double t = std::min(time, std::max(0., story->length - 0.2)); change([&](Story& s) { s.cues.push_back({id, t, length, sound, title, volume, who}); std::stable_sort(s.cues.begin(), s.cues.end(), [](auto& a, auto& b) { return a.time < b.time; }); if (speech) s.length = std::min(600., std::max(s.length, std::ceil(t + length))); if (said) { s.lines.push_back({newId(), t, std::max(1., length + 0.2), title}); std::stable_sort(s.lines.begin(), s.lines.end(), [](auto& a, auto& b) { return a.time < b.time; }); } }); mark = id;
+}
 void Town::dropMark() { if (mark.empty()) return; auto m = mark; change([&](Story& s) { s.remove(m); }); mark.clear(); }
 void Town::slide(const std::string& id, double t) { if (!story) return; story->move(id, t); time = std::clamp(t, 0., story->length); settleStory(); changes++; }
 std::optional<Motion> Town::movement() const {

@@ -45,7 +45,7 @@ public:
 
     enum class Sort { car, bike, boat, train, heli, plane }; Sort sort(const std::string& model) const;
     struct Car { Look look; Vec3 at; float yaw = 0, pitch = 0, roll = 0, speed = 0; std::vector<Roads::Way> ways; int i = 1, link = -1, lane = 0; float spin = 0, steer = 0, waited = 0, push = 0; bool loop = false, done = false; float top = 12, braking = 0, stood = 0; std::optional<Look> driver; Sort sort = Sort::car; std::optional<Vec3> home, goal; Vec3 vel; float floor = 0; int id = 0; std::optional<Rails::Train> rail; /* it has run into someone going the same way: drop back, or take no notice of who does */ bool yields = false; int over = 0; float turned() const { return sort == Sort::plane ? yaw - 3.14159265f : yaw; } };
-    struct Walker { Look look; Vec3 at; float yaw = 0; int link = -1, from = 0, to = 0; float side = 1, off = 0, want = 0; std::string act, above; double next = 0; int stuck = 0; double age = 0; };
+    struct Walker { static int fresh() { static int n = 0; return ++n; } int id = fresh(); Look look; Vec3 at; float yaw = 0; int link = -1, from = 0, to = 0; float side = 1, off = 0, want = 0; std::string act, above; double next = 0; int stuck = 0; double age = 0; };
     struct Parked { Vec3 at, way; Look look; };
     std::vector<Car> cars, boats, air; std::vector<Walker> walkers; std::vector<Parked> parked; std::vector<Rails::Train> trains; Rails rails;
 
@@ -60,7 +60,7 @@ public:
 
     // A scene of one's own. The city as it was before comes back afterwards.
     std::optional<Story> story; double time = 0; bool playing = false; /* looks through the scene's own camera */ bool through = false; /* the key, shot, line or sound that is picked */ std::string mark;
-    void open(std::optional<Story> s, const std::set<std::string>& taken = {}); void closeStory(); /* as it is now, to be saved */ Story written() const; void seek(double t); void play(); void change(const std::function<void(Story&)>& go); void keyHere(); void shoot(); void sayHere(); void dropMark(); void slide(const std::string& id, double t); /* remembers how things are, for undoing what comes next */ void push(); void hold() { push(); } /* the chosen person's movement through the scene, for other programs or the game's animations */ std::optional<Motion> movement() const;
+    void open(std::optional<Story> s, const std::set<std::string>& taken = {}); void closeStory(); /* as it is now, to be saved */ Story written() const; void seek(double t); void play(); void change(const std::function<void(Story&)>& go); void keyHere(); void shoot(); void sayHere(); void dropMark(); /* puts a sound into the scene, with what is said as a subtitle */ void cueHere(const std::string& sound, const std::string& title, double length, float volume, const std::string& who, bool said, bool speech); void slide(const std::string& id, double t); /* remembers how things are, for undoing what comes next */ void push(); void hold() { push(); } /* the chosen person's movement through the scene, for other programs or the game's animations */ std::optional<Motion> movement() const;
     /// How far each mouth shape is open for whoever speaks, by the thing's id. Filled in by what is heard.
     std::map<std::string, std::vector<float>> lips; std::vector<Added> outside() const { return before.value_or(std::vector<Added>{}); }
 private:

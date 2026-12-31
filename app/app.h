@@ -1,6 +1,7 @@
 // WinIV: the window and its pages. Bigger pages have a file of their own.
 #pragma once
 #include "gpu.h"
+#include "../src/angles.h"
 #include "../src/more.h"
 #include "../src/mods.h"
 #include "film.h"

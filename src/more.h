@@ -17,8 +17,13 @@ struct Sound { int rate = 0; std::vector<int16_t> samples; double seconds() cons
 struct SoundBank {
     struct Entry { size_t id = 0; uint32_t hash = 0; int rate = 0; size_t samples = 0, data = 0, bytes = 0, states = 0; bool ogg = false; double seconds() const { return double(samples) / rate; } };
     std::vector<Entry> entries; Blob file;
-    static std::optional<SoundBank> open(Data d);
+    static std::optional<SoundBank> open(Data d) { size_t n = d.size(); return open(std::move(d), n); }
     Sound decode(const Entry& e) const;
+    /// Only the table of contents, without reading the sounds; and one sound out of a bank that was read like that.
+    static std::optional<SoundBank> head(const iv::Entry& f); Sound decode(const Entry& e, const iv::Entry& f) const;
+private:
+    static std::optional<SoundBank> open(Data d, size_t whole); Sound unpack(const Entry& e, const Blob& from, size_t at) const;
+public:
 };
 /// Music, speech and the sound of cutscenes: one long sound in blocks. `wrong` counts pieces that don't end the way the game wrote down.
 std::optional<Sound> openTrack(const Data& d, const std::string& name, int* wrong = nullptr);

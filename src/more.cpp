@@ -22,16 +22,19 @@ Data Sound::wav() const {
     Data o; auto put = [&](uint32_t v, int n) { for (int i = 0; i < n; i++) o.push_back(uint8_t(v >> 8 * i)); }; auto say = [&](const char* s) { for (; *s; s++) o.push_back(uint8_t(*s)); }; uint32_t n = uint32_t(samples.size() * 2);
     say("RIFF"); put(36 + n, 4); say("WAVEfmt "); put(16, 4); put(1, 2); put(2, 2); put(uint32_t(rate), 4); put(uint32_t(rate) * 4, 4); put(4, 2); put(16, 2); say("data"); put(n, 4); for (auto s : samples) put(uint16_t(s), 2); return o;
 }
-std::optional<SoundBank> SoundBank::open(Data d) {
-    SoundBank k; k.file = Blob(std::move(d)); auto& b = k.file; size_t size = b.size(), n = b.u32(0x10), start = b.u32(0x18), table = 0x1C + 16 * n; if (size < 0x1C || b.u32(0) != 0x1C || b.u32(4) || !n || n >= 20000 || start >= size || table >= size) return {};
+std::optional<SoundBank> SoundBank::open(Data d, size_t whole) {
+    SoundBank k; k.file = Blob(std::move(d)); auto& b = k.file; size_t size = b.size(), n = b.u32(0x10), start = b.u32(0x18), table = 0x1C + 16 * n; if (size < 0x1C || b.u32(0) != 0x1C || b.u32(4) || !n || n >= 20000 || start >= whole || table >= size) return {};
     for (size_t i = 0; i < n; i++) { size_t q = 0x1C + 16 * i, o = table + b.u32(q), z = b.u32(q + 12); Entry e; e.id = i; e.rate = b.u16(o + 0x18); if (!e.rate) continue; e.hash = b.u32(q + 8); e.samples = b.u32(o + 0x10); e.ogg = b.u32(o + 0x1C) == 0x200; e.data = start + size_t(b.u32(o)); e.bytes = b.u32(o + 0xC); e.states = z > 0x38 ? o + 0x38 : 0; k.entries.push_back(e); }
     if (k.entries.empty()) return {}; return k;
 }
-Sound SoundBank::decode(const Entry& e) const {
-    if (e.ogg) throw Problem("This sound is kept as Ogg, which WinIV can't play yet."); size_t need = e.states ? e.samples / 2 : e.samples * 2; if (!e.samples || e.data > file.size() || need > file.size() - e.data + 4096) throw Problem("This sound is damaged.");
+std::optional<SoundBank> SoundBank::head(const iv::Entry& f) { if (f.size < 0x41) return {}; Blob h(f.archive->read(f.offset, 0x1C)); if (h.size() < 0x1C || h.u32(0) != 0x1C || h.u32(4)) return {}; size_t start = h.u32(0x18); if (start <= 0x1C || start >= f.size) return {}; return open(f.archive->read(f.offset, start), f.size); }
+Sound SoundBank::decode(const Entry& e) const { return unpack(e, file, e.data); }
+Sound SoundBank::decode(const Entry& e, const iv::Entry& f) const { size_t raw = e.states ? e.bytes : e.samples * 2; if (e.data >= f.size) throw Problem("This sound is damaged."); return unpack(e, Blob(f.archive->read(f.offset + e.data, std::min(raw, f.size - e.data))), 0); }
+Sound SoundBank::unpack(const Entry& e, const Blob& in, size_t at) const {
+    if (e.ogg) throw Problem("This sound is kept as Ogg, which WinIV can't play yet."); size_t need = e.states ? e.samples / 2 : e.samples * 2; if (!e.samples || at > in.size() || need > in.size() - at + 4096) throw Problem("This sound is damaged.");
     Sound s; s.rate = e.rate; s.samples.resize(e.samples * 2); auto put = [&](size_t i, int v) { if (i < e.samples) s.samples[2 * i] = s.samples[2 * i + 1] = int16_t(v); };
-    if (!e.states) { for (size_t i = 0; i < e.samples; i++) put(i, file.get<int16_t>(e.data + 2 * i)); return s; }
-    Adpcm a{file.get<int16_t>(e.states), std::min<int>(88, file.u8(e.states + 2))}; for (size_t q = 0, w = 0; q < e.bytes && w < e.samples; q++) { int c = file.u8(e.data + q); put(w++, a.next(c & 15)); put(w++, a.next(c >> 4)); } return s;
+    if (!e.states) { for (size_t i = 0; i < e.samples; i++) put(i, in.get<int16_t>(at + 2 * i)); return s; }
+    Adpcm a{file.get<int16_t>(e.states), std::min<int>(88, file.u8(e.states + 2))}; for (size_t q = 0, w = 0; q < e.bytes && w < e.samples; q++) { int c = in.u8(at + q); put(w++, a.next(c & 15)); put(w++, a.next(c >> 4)); } return s;
 }
 uint32_t sideName(const std::string& name, const char* side) {
     if (name.size() != 8 || name.find_first_not_of("0123456789abcdefABCDEF") != name.npos) return joaat(name + side);
