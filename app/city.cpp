@@ -3,7 +3,7 @@
 
 void App::leaveCity() { if (!outing) return; if (film) { film.reset(); notice = L"The video was stopped"; } filmEars.reset(); if (outing->town && outing->town->story) making.kept = -1; keepCity(); keepPlan(); auto r = outing->from; outing.reset(); if (r) r->depot->forget(); if (gpu) gpu->forgetStage(); }
 void App::enterCity(const std::string& episode) {
-    auto old = outing && outing->town ? std::optional<iv::View>(outing->town->view()) : std::nullopt; float yaw = old ? outing->town->yaw : 0, pitch = old ? outing->town->pitch : 0; leaveCity(); townOf = episode; auto o = std::make_shared<Outing>(); outing = o; o->from = reel; auto r = reel; auto k = gpu->stock;
+    auto old = outing && outing->town ? std::optional<iv::View>(outing->town->view()) : std::nullopt; float yaw = old ? outing->town->yaw : 0, pitch = old ? outing->town->pitch : 0; leaveCity(); townOf = episode; auto o = std::make_shared<Outing>(); outing = o; o->from = reel; readSheds(); for (std::string e : {"", "TLAD/", "TBoGT/"}) reel->depot->wear(e, iv::wears(shed.worn[e])); auto r = reel; auto k = gpu->stock;
     work([this, o, r, k, episode, old, yaw, pitch]() -> Act { std::shared_ptr<iv::Town> t; std::string wrong; std::vector<iv::Zone> spots; try {
             iv::Town::Hooks h; h.place = [k](const iv::Place& p) { k->prepare(p); }; h.thing = [k](auto& x) { k->get(x); }; h.gone = [k](const iv::Place& p) { k->drop(p); }; h.tidy = [k, r] { k->tidy(*r->depot); }; t = std::make_shared<iv::Town>(*r->depot, episode, h, uint32_t(GetTickCount64())); if (old) { t->eye = old->eye; t->yaw = yaw; t->pitch = pitch; }
             // Each neighbourhood once, where most of it is.

@@ -37,7 +37,7 @@ bool Act::her(const std::string& m) { auto n = lower(m); if (!n.compare(0, 2, "f
 
 static Figure build(Depot& d, const Look& l, bool simple) {
     Figure f; if (l.kind == 'o') { auto& w = d.world(l.episode); auto o = w.objects.find(joaat(l.model)); f.thing = o == w.objects.end() ? d.get(l.model, l.episode) : d.get(o->second, l.episode); }
-    else { std::vector<Wear> wear; if (int n = l.style; l.kind == 'p' && n && l.model != "player") wear = {{0, n % 2, n / 2 % 3}, {1, n / 3 % 3, n / 5 % 3}, {2, n / 7 % 3, n / 11 % 3}}; f.thing = d.get(l.model, l.episode, wear, l.paint, {}, simple ? 1 : 0); }
+    else { std::vector<Wear> wear; if (int n = l.style; l.kind == 'p' && n && l.model != "player") wear = {{0, n % 2, n / 2 % 3}, {1, n / 3 % 3, n / 5 % 3}, {2, n / 7 % 3, n / 11 % 3}}; if (l.kind == 'p' && l.model == "player") wear = d.worn(l.episode); f.thing = d.get(l.model, l.episode, wear, l.paint, {}, simple ? 1 : 0); }
     auto& t = *f.thing; if (t.empty()) return f; auto& b = t.bones.bones; f.size = t.box.high - t.box.low; for (int i = 0; i < int(b.size()); i++) { auto n = lower(b[size_t(i)].name); if (!n.compare(0, 5, "wheel")) f.wheels.push_back(i); else if (!n.compare(0, 6, "forks_")) f.forks.push_back(i); else if (n == "seat_dside_f") f.seat = i; else if (n == "seat_f") f.saddle = i; else if (n == "rudder") f.boat = true; if (n.find("_rotor") != std::string::npos) f.bladed = true; }
     // A car stands on its wheels, everything else on its lowest solid point.
     float low = INFINITY; bool rolls = false; if (l.kind == 'c') for (auto& m : t.meshes) if (std::find(f.wheels.begin(), f.wheels.end(), m.bone) != f.wheels.end() && !m.skinned) { rolls = true; for (auto& v : m.vertices) low = std::min(low, v.at.z); }

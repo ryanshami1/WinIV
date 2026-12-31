@@ -3,17 +3,17 @@
 using Climate = iv::Climate; using Made = iv::Added::Kind;
 static const char* const lifeTitle = "My city life";
 
-/// The game's own table, as it was before WinIV's sliders went into it.
-std::string App::lifeTable(const std::string& name) {
+/// The game's own table, as it was before the change with this title went into it.
+std::string App::asBefore(const std::string& name, const std::string& title) {
     if (!shop && lib) try { shop = std::make_shared<iv::Workshop>(*lib, place() / "Backups"); } catch (const std::exception&) {}
-    if (shop) for (auto& e : shop->edits()) if (e.on && e.title == lifeTitle) for (size_t i = 0; i < e.parts.size(); i++) if (e.parts[i].archive.empty() && iv::lower(e.parts[i].name) == iv::lower(name)) if (auto d = shop->before(e, i)) return {d->begin(), d->end()};
+    if (shop) for (auto& e : shop->edits()) if (e.on && e.title == title) for (size_t i = 0; i < e.parts.size(); i++) if (e.parts[i].archive.empty() && iv::lower(e.parts[i].name) == iv::lower(name)) if (auto d = shop->before(e, i)) return {d->begin(), d->end()};
     for (auto& i : lib->items) if (!i.entry && iv::lower(i.name) == iv::lower(name)) { auto d = i.load(); return {d.begin(), d.end()}; } return "";
 }
 void App::readLife() { if (lifeRead) return; lifeRead = true; std::error_code e; if (auto f = makingPlace() / "climate.json"; fs::exists(f, e)) try { auto d = iv::readAll(f); life = Climate::read({d.begin(), d.end()}); } catch (const std::exception&) {} }
 /// Shows the sliders in the city on screen.
 void App::showLife() {
-    if (!outing || !outing->town || !lib) return; readLife(); auto& t = *outing->town; auto& o = *outing; bool plain = life.empty(); if (plain && !o.lived) return; auto table = [&](const std::string& n) { auto i = o.tables.find(n); if (i == o.tables.end()) i = o.tables.emplace(n, lifeTable(n)).first; return i->second; }; o.lived = true;
-    auto light = table(t.episode + Climate::file(Climate::Table::light)); if (light.empty()) light = table(Climate::file(Climate::Table::light)); t.living(life.apply(Climate::Table::light, light), life.apply(Climate::Table::streets, table(Climate::file(Climate::Table::streets)))); o.mood.jumped = true;
+    if (!outing || !outing->town || !lib) return; readLife(); auto& t = *outing->town; auto& o = *outing; bool plain = life.empty(); if (plain && !o.lived) return; auto table = [&](const std::string& n) { auto i = o.tables.find(n); if (i == o.tables.end()) i = o.tables.emplace(n, asBefore(n, lifeTitle)).first; return i->second; }; o.lived = true;
+    auto light = table(townOf + Climate::file(Climate::Table::light)); if (light.empty()) light = table(Climate::file(Climate::Table::light)); t.living(life.apply(Climate::Table::light, light), life.apply(Climate::Table::streets, table(Climate::file(Climate::Table::streets)))); o.mood.jumped = true;
 }
 void App::setLife(const std::function<void(Climate&)>& f) { readLife(); auto was = life; f(life); if (life == was) return; lifeKept = now() + 0.4; showLife(); }
 void App::keepLife(bool atOnce) { if (lifeKept <= 0 || (!atOnce && now() < lifeKept)) return; lifeKept = 0; try { auto s = life.write(); fs::create_directories(makingPlace()); iv::writeAll(makingPlace() / "climate.json", iv::Data(s.begin(), s.end())); } catch (const std::exception& e) { notice = wide(e.what()); } }

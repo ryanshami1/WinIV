@@ -53,6 +53,8 @@ public:
     void forget() { std::lock_guard g(lock); things.clear(); shelves.clear(); }
     /// A model of the player's own, for an object the game doesn't have.
     void own(const std::string& name, const fs::path& file);
+    /// What a game's player wears in the city.
+    void wear(const std::string& episode, const std::vector<Wear>& w) { std::lock_guard g(lock); outfits[episode] = w; } std::vector<Wear> worn(const std::string& episode) { std::lock_guard g(lock); auto i = outfits.find(episode); return i == outfits.end() ? std::vector<Wear>{} : i->second; }
     /// Lets go of what nobody else holds any more.
     void tidy();
 private:
@@ -60,6 +62,6 @@ private:
     std::shared_ptr<const Shelf> shelf(const Item* i); static Shelf shelved(Textures t); void add(Thing& t, std::vector<Mesh> m, const Look& look, const std::vector<Vec3>& paint = {}) const;
     void person(Thing& t, const std::string& n, const Item& f, const std::string& e, const std::vector<Wear>& wear, const std::vector<Prop>& worn, int level); void player(Thing& t, const std::string& e, const std::vector<Wear>& wear); void car(Thing& t, const std::string& n, const Item& f, const std::string& e, const std::vector<int>& paint, int level);
     std::shared_ptr<const Thing> kept(const std::string& key, const std::function<void(Thing&)>& make);
-    std::mutex lock; std::map<std::string, std::shared_ptr<const Thing>> things; std::map<const Item*, std::shared_ptr<const Shelf>> shelves; std::map<std::string, std::unique_ptr<World>> worlds; std::map<std::string, std::unique_ptr<Item>> mine; std::once_flag fxOnce; std::unique_ptr<Effects> fx; std::unordered_map<std::string, const Item*> files; std::map<std::string, std::map<std::string, const Item*>> wardrobe;
+    std::mutex lock; std::map<std::string, std::shared_ptr<const Thing>> things; std::map<const Item*, std::shared_ptr<const Shelf>> shelves; std::map<std::string, std::unique_ptr<World>> worlds; std::map<std::string, std::unique_ptr<Item>> mine; std::map<std::string, std::vector<Wear>> outfits; std::once_flag fxOnce; std::unique_ptr<Effects> fx; std::unordered_map<std::string, const Item*> files; std::map<std::string, std::map<std::string, const Item*>> wardrobe;
 };
 } // namespace iv
