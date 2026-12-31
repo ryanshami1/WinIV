@@ -52,7 +52,8 @@ public:
     float width(const std::wstring& s, float size, int weight = 400);
     /* one of the signs that come with Windows, by its number in Segoe MDL2 Assets */ void icon(wchar_t c, Box b, float size, uint32_t rgb = 0xFFFFFF, float a = 1);
     void logo(Box b, bool dark);
-    void picture(const Picture& p, Box b);
+    /// With a board of grey squares behind it, to show where a file's picture is see-through, or without.
+    void picture(const Picture& p, Box b, bool board = true);
     /// A small picture that stays the same, such as a logo. Several can be on a page.
     void image(const Picture& p, Box b); void forgetImages() { images.clear(); }
     void forgetPicture() { shown = nullptr; bitmap.Reset(); }

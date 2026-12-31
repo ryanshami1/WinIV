@@ -93,16 +93,16 @@ void Gpu::logo(Box b, bool dark) {
     auto shape = [&](std::initializer_list<D2D1_POINT_2F> p) { ComPtr<ID2D1PathGeometry1> g; ComPtr<ID2D1GeometrySink> s; if (FAILED(d2d->CreatePathGeometry(&g)) || FAILED(g->Open(&s))) return; s->BeginFigure(*p.begin(), D2D1_FIGURE_BEGIN_FILLED); for (auto q : p) s->AddLine(q); s->EndFigure(D2D1_FIGURE_END_CLOSED); s->Close(); dc->FillGeometry(g.Get(), ink(dark ? 0 : 0xFFFFFF, 1)); };
     shape({at(192, 304), at(317, 304), at(317, 720), at(192, 720)}); shape({at(380, 304), at(512, 304), at(606, 577), at(699, 304), at(832, 304), at(681, 720), at(530, 720)});
 }
-void Gpu::image(const Picture& p, Box b) { if (p.width < 1 || p.height < 1) return; auto& i = images[&p]; std::swap(bitmap, i); auto was = shown; shown = bitmap ? &p : nullptr; try { picture(p, b); } catch (...) { std::swap(bitmap, i); shown = was; throw; } std::swap(bitmap, i); shown = was; }
-void Gpu::picture(const Picture& p, Box b) {
+void Gpu::image(const Picture& p, Box b) { if (p.width < 1 || p.height < 1) return; auto& i = images[&p]; std::swap(bitmap, i); auto was = shown; shown = bitmap ? &p : nullptr; try { picture(p, b, false); } catch (...) { std::swap(bitmap, i); shown = was; throw; } std::swap(bitmap, i); shown = was; }
+void Gpu::picture(const Picture& p, Box b, bool board) {
     if (p.width < 1 || p.height < 1) return;
     if (shown != &p) {
         iv::Data q(p.rgba.size()); for (size_t i = 0; i + 3 < q.size(); i += 4) { unsigned a = p.rgba[i + 3]; q[i] = uint8_t(p.rgba[i + 2] * a / 255); q[i + 1] = uint8_t(p.rgba[i + 1] * a / 255); q[i + 2] = uint8_t(p.rgba[i] * a / 255); q[i + 3] = uint8_t(a); }
         bitmap.Reset(); auto d = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)); ok(dc->CreateBitmap(D2D1::SizeU(UINT(p.width), UINT(p.height)), q.data(), UINT(p.width) * 4, &d, &bitmap), "Showing a picture"); shown = &p;
     }
     float k = std::min({b.w / p.width, b.h / p.height, 4.0f}); Box o{b.x + (b.w - p.width * k) / 2, b.y + (b.h - p.height * k) / 2, p.width * k, p.height * k};
-    clip(o); fill(o, 0x3A3A3E); for (float y = 0; y < o.h; y += 12) for (float x = int(y / 12) % 2 ? 12.f : 0.f; x < o.w; x += 24) fill({o.x + x, o.y + y, 12, 12}, 0x4A4A4F); unclip();
-    dc->DrawBitmap(bitmap.Get(), o.rect(), fade, k > 1.5f ? D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR : D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC);
+    if (board) { clip(o); fill(o, 0x3A3A3E); for (float y = 0; y < o.h; y += 12) for (float x = int(y / 12) % 2 ? 12.f : 0.f; x < o.w; x += 24) fill({o.x + x, o.y + y, 12, 12}, 0x4A4A4F); unclip(); }
+    dc->DrawBitmap(bitmap.Get(), o.rect(), fade, board && k > 1.5f ? D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR : D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC);
 }
 
 void Gpu::upload(const Scene& s) {
