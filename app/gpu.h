@@ -60,7 +60,7 @@ public:
     /// Sends a piece of one of the model's pictures again.
     void repaint(const Scene& s, const std::string& name, iv::Easel::Area a);
     /// A moment of a cutscene, and the same as dots: blue, green, red and nothing.
-    void stage(const Take& t, Box b); iv::Data shoot(const Take& t, int w, int h); void forgetStage() { stock = std::make_shared<Stock>(dev.Get()); } std::shared_ptr<Stock> stock;
+    void stage(const Take& t, Box b); iv::Data shoot(const Take& t, int w, int h); void forgetStage() { stock = std::make_shared<Stock>(dev.Get()); } std::shared_ptr<Stock> stock; /* the picture on every television set */ void television(int w, int h, const std::vector<uint8_t>& rgba);
     float fade = 1;
 private:
     struct Part { ComPtr<ID3D11Buffer> v, i; ComPtr<ID3D11ShaderResourceView> tex; UINT count = 0; int bucket = 0; size_t mesh = 0; bool skinned = false; int bone = 0; };

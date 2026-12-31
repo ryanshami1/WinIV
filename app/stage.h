@@ -2,6 +2,7 @@
 #pragma once
 #include "../src/cutscene.h"
 #include <d3d11.h>
+#include <atomic>
 #include <mutex>
 #include <unordered_map>
 #include <wrl/client.h>
@@ -17,9 +18,10 @@ public:
     explicit Stock(ID3D11Device* d) : dev(d) {}
     std::shared_ptr<const Pieces> get(const std::shared_ptr<const iv::Thing>& t); Ref<ID3D11Buffer> crowd(const iv::Standing& s); Lights lights(const iv::LampGrid* g); Ref<ID3D11Buffer> sea(const std::shared_ptr<const std::vector<iv::Four>>& s); void prepare(const iv::Place& p);
     /// A place that is no longer shown, and then everything only it needed.
+    /* how many screens have television on them */ std::atomic<int> sets{0}; static constexpr UINT screenW = 640, screenH = 480; Ref<ID3D11Texture2D> screen;
     void drop(const iv::Place& p); void tidy(iv::Depot& d);
     See skin(const std::shared_ptr<const iv::Texture>& t);
 private:
-    See row(const void* d, size_t bytes, UINT n, DXGI_FORMAT f); Ref<ID3D11Device> dev; std::mutex lock;
+    See screenSee, darkSee; See onScreen(const iv::Thing& t, size_t mesh); See row(const void* d, size_t bytes, UINT n, DXGI_FORMAT f); Ref<ID3D11Device> dev; std::mutex lock;
     std::unordered_map<const iv::Thing*, std::pair<std::shared_ptr<const iv::Thing>, std::shared_ptr<const Pieces>>> pieces; std::unordered_map<const iv::Texture*, std::pair<std::shared_ptr<const iv::Texture>, See>> skins; std::unordered_map<const iv::Standing*, Ref<ID3D11Buffer>> crowds; std::unordered_map<const iv::LampGrid*, Lights> grids; std::pair<std::shared_ptr<const std::vector<iv::Four>>, Ref<ID3D11Buffer>> wet;
 };
