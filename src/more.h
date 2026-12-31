@@ -7,7 +7,7 @@
 
 namespace iv {
 /// All the text of one language.
-struct Words { struct Line { uint32_t key; std::string text; /* where its words stood among the others */ uint32_t rank = 0; }; struct Table { std::string name; std::vector<Line> lines; }; std::vector<Table> tables; uint32_t mark = 0; static std::optional<Words> open(const Data& d); Data data() const; };
+struct Words { struct Line { uint32_t key; std::string text; /* where its words stood among the others */ uint32_t rank = 0; }; struct Table { std::string name; std::vector<Line> lines; }; std::vector<Table> tables; uint32_t mark = 0; /* only one table, without a list of tables before it */ bool bare = false; static std::optional<Words> open(const Data& d); Data data() const; };
 
 /// One sound, as 16-bit samples: left, right, left, right.
 /// What the game calls one side of a long sound. Files without a known name go by eight digits, which hold enough to carry on from.

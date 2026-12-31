@@ -20,7 +20,7 @@ void App::readShelf() {
 }
 /// Goes on listening from where the camera is. Called once for every picture.
 void App::hearCity(double dt) {
-    auto& o = *outing; if (o.show != o.town && !direct) return; readShelf(); if (!shelf) return; if (!o.ears) { o.ears = std::make_shared<iv::Ears>(*o.town, shelf); if (!direct) { o.stream = std::make_unique<Stream>(o.ears); if (!o.stream->works()) { o.stream.reset(); notice = L"Windows has nowhere to play sound."; } } }
+    auto& o = *outing; if (o.show != o.town && !direct) return; readShelf(); if (!shelf) return; if (!o.ears) { o.ears = std::make_shared<iv::Ears>(*o.town, shelf); if (!direct && !silent) { o.stream = std::make_unique<Stream>(o.ears); if (!o.stream->works()) { o.stream.reset(); notice = L"Windows has nowhere to play sound."; } } }
     if (o.stream) { o.stream->beat = Stream::clock_(); o.stream->on = hearing && !film; } if (!film && dt > 0) o.ears->hear(dt, iv::Weather(sky));
 }
 void App::bringSound(std::vector<fs::path> from) {

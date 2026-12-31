@@ -6,6 +6,7 @@
 #include "../src/climate.h"
 #include "../src/garage.h"
 #include "../src/radio.h"
+#include "../src/livery.h"
 #include "../src/mods.h"
 #include "film.h"
 #include "../src/town.h"
@@ -46,7 +47,7 @@ struct Content { What what = What::plain; Scene model; std::vector<std::pair<std
 Picture loadPicture(const fs::path& p); iv::Sound loadSound(const fs::path& p);
 /// A model from outside the game on its way in: how it would look, and the file it would become.
 struct Coming { fs::path from; size_t part = 0; bool zUp = false, working = false, odd = false; std::optional<bool> fit; std::shared_ptr<Content> look; iv::NewModel made; std::string wrong; };
-struct Painting { iv::Easel easel; std::wstring sticker; };
+struct Painting { iv::Easel easel; std::wstring sticker; /* pictures a car gets of its own */ std::shared_ptr<const iv::Livery> livery; };
 /// A window of its own to type in, with everything people know from Windows: marking, copying, undoing.
 struct TextWindow {
     HWND window = nullptr, edit = nullptr, yes = nullptr, no = nullptr; bool done = false, kept = false;
@@ -139,7 +140,7 @@ struct Outing { std::shared_ptr<Reel> from; std::shared_ptr<iv::Town> town; std:
 class App {
 public:
     enum class Page { start, files, scenes, city, garage, radio, mods };
-    HWND hwnd = nullptr; std::unique_ptr<Gpu> gpu; float w = 1280, h = 800, scale = 1; bool direct = false, calm = false;
+    HWND hwnd = nullptr; std::unique_ptr<Gpu> gpu; float w = 1280, h = 800, scale = 1; bool direct = false, calm = false, /* no sound and nothing written down, for the tour */ silent = false;
     std::shared_ptr<iv::Library> lib; Page page = Page::start; int kind = -1; std::string archive; std::wstring search; std::vector<size_t> shown; size_t item = SIZE_MAX; std::shared_ptr<Content> content; Camera camera; int picture = 0, chosen = -1; Speaker speaker;
     std::wstring notice; bool busy = false, opening = false; std::string trouble; Reader reader = readItem;
     /// The file that is open. It can also be one that isn't in the game, such as what a mod replaced.
@@ -153,7 +154,7 @@ public:
     void replaceFile(); void removeFile(); void addFiles(); static iv::Write writeOf(const iv::Item& i, std::optional<iv::Data> d); bool sure(const std::wstring& title, const std::wstring& text, const wchar_t* yes);
     // (edit.cpp) `leave` asks when there are changed lines that aren't saved.
     bool leave(); bool quiet(); void changePicture(); void changeLine(size_t n); void changeText(size_t line); void saveLines();
-    void changeSound(); void addPictures(); void dropPicture(); void bringModel(); void tryModel(); void modelView(Box area, float bx, float by); void startPaint(); void paintView(Box v); void savePaint(); void startEffect(size_t n); void effectsView(Box a, std::wstring& d); void clipsView(Box a, float bx, float by, std::wstring& d); void startClip(size_t n); void bringMotion(bool more); float frame = 0; bool run = true; double ticked = 0; iv::Follow follow; void pickSticker(); bool stroke = false; std::shared_ptr<Coming> coming; std::shared_ptr<Painting> paint; int part = -1;
+    void changeSound(); void addPictures(); void dropPicture(); void bringModel(); void tryModel(); void modelView(Box area, float bx, float by); void startPaint(); void beginPaint(std::shared_ptr<const iv::Livery> v); bool dressing = false; void paintView(Box v); void savePaint(); void startEffect(size_t n); void effectsView(Box a, std::wstring& d); void clipsView(Box a, float bx, float by, std::wstring& d); void startClip(size_t n); void bringMotion(bool more); float frame = 0; bool run = true; double ticked = 0; iv::Follow follow; void pickSticker(); bool stroke = false; std::shared_ptr<Coming> coming; std::shared_ptr<Painting> paint; int part = -1;
     /// Which of the models in the open file is meant, or nothing when that isn't clear.
     std::optional<size_t> chosenPart() { auto& p = content->model.model.parts; if (part >= 0 && size_t(part) < p.size()) return size_t(part); if (std::count_if(p.begin(), p.end(), [](auto& x) { return x.own; }) == 1) for (size_t i = 0; i < p.size(); i++) if (p[i].own) return i; return {}; }
     void slider(Box b, float value, std::function<void(float)> set) { value = std::clamp(value, 0.f, 1.f); gpu->fill({b.x, b.y + b.h / 2 - 2, b.w, 4}, 0xFFFFFF, 0.2f); gpu->fill({b.x, b.y + b.h / 2 - 2, b.w * value, 4}, 0x3D7BFF); gpu->fill({b.x + b.w * value - 4, b.y + b.h / 2 - 9, 8, 18}, 0xFFFFFF); Hit m; m.b = {b.x - 6, b.y, b.w + 12, b.h}; auto go = [b, set](float x) { set(std::clamp((x - b.x) / b.w, 0.f, 1.f)); }; m.press = [this, go] { go(mx); }; m.drag = [go](float, float, float x, float) { go(x); }; hits.push_back(m); }
@@ -181,7 +182,7 @@ public:
     void load(const fs::path& p) {
         if (busy) return; busy = true; trouble.clear(); uint64_t memo = this->memo;
         work([this, p, memo]() mutable -> Act { std::shared_ptr<iv::Library> l; std::string bad; try { l = std::make_shared<iv::Library>(p, memo); } catch (const std::exception& e) { bad = e.what(); }
-            return [this, l, bad, p, memo] { busy = false; if (!l) { trouble = bad; return; } this->memo = memo; keep(iv::text(l->root)); take(l); if (!l->problems.empty() && notice.empty()) notice = number(l->problems.size()) + L" archives couldn't be read"; }; });
+            return [this, l, bad, p, memo] { busy = false; if (!l) { trouble = bad; return; } this->memo = memo; if (!silent) keep(iv::text(l->root)); take(l); if (!l->problems.empty() && notice.empty()) notice = number(l->problems.size()) + L" archives couldn't be read"; }; });
     }
     void take(std::shared_ptr<iv::Library> l) { leaveCity(); closeMovie(); reel.reset(); shelf.reset(); making.mine.clear(); making.all.reset(); making.moves.reset(); making.brush.reset(); making.foundFor = "-"; shed.all.reset(); shed.shown.clear(); shed.thing.reset(); shed.idle.reset(); shed.pieces.clear(); stopRadio(); air.of.reset(); air.stations.clear(); air.logos.clear(); if (gpu) gpu->forgetImages(); lib = l; scenes = size_t(std::count_if(l->items.begin(), l->items.end(), [](auto& i) { return i.name.size() > 4 && iv::lower(i.name.substr(i.name.size() - 4)) == ".cut"; })); compare.reset(); plan.reset(); shop.reset(); coming.reset(); paint.reset(); typing = nullptr; for (auto& c : count) c = 0; for (auto& i : l->items) count[int(i.kind)]++; item = SIZE_MAX; content.reset(); kind = -1; archive.clear(); search.clear(); go(Page::start); sift(); }
     void go(Page p) { if (p != page && !leave()) return; if (p != page) since = now(); if (page == Page::scenes && p != page) { setFull(false); closeMovie(); } if (page == Page::city && p != page) { setFull(false); leaveCity(); } if (page == Page::garage && p != page) { keepGarage(true); shed.shown.clear(); shed.thing.reset(); if (reel) reel->depot->forget(); if (gpu) gpu->forgetStage(); } page = p; typing = nullptr; if (p != Page::files) speaker.stop(); if (p == Page::mods || compare) { compare.reset(); item = SIZE_MAX; content.reset(); coming.reset(); paint.reset(); } }

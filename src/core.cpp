@@ -140,11 +140,11 @@ Data ReadFile::read(uint64_t at, size_t n) const {
 #endif
 
 Table openImg(const fs::path& p, const Key& key) {
-    auto f = std::make_shared<ReadFile>(p); Data h = f->read(0, 20); if (h.size() != 20) return {};
+    auto f = std::make_shared<ReadFile>(p); Data h = f->read(0, 20); if (h.empty()) return {}; if (h.size() != 20) throw Problem(text(p.filename()) + " is cut off.");
     uint32_t m; std::memcpy(&m, h.data(), 4); bool locked = m != imgMagic; if (locked) key.decrypt(h);
     Blob b(std::move(h)); if (b.u32(0) != imgMagic) throw Problem(text(p.filename()) + " isn't an IMG archive.");
     size_t n = b.u32(8); Data raw = f->read(20, b.u32(12)); if (locked) key.decrypt(raw);
-    Blob t(std::move(raw)); Table out; size_t s = n * 16; if (s > t.size()) return {};
+    Blob t(std::move(raw)); Table out; size_t s = n * 16; if (s > t.size()) throw Problem(text(p.filename()) + " is cut off.");
     for (size_t i = 0; i < n; i++) {
         std::string name = t.str(s); s += name.size() + 1;
         size_t size = size_t(t.u16(i * 16 + 12)) * 2048, spare = t.u16(i * 16 + 14) & 0x7FF;
@@ -156,7 +156,7 @@ Table openRpf(const fs::path& p, const Key& key) {
     auto f = std::make_shared<ReadFile>(p); Blob h(f->read(0, 20));
     bool named = h.u32(0) == 0x32465052; if (!named && h.u32(0) != 0x33465052) throw Problem(text(p.filename()) + " isn't an RPF archive.");
     Data raw = f->read(0x800, h.u32(4)); if (h.u32(16)) key.decrypt(raw);
-    Blob t(std::move(raw)); size_t n = h.u32(8); Table out; if (n * 16 > t.size()) return {};
+    Blob t(std::move(raw)); size_t n = h.u32(8); Table out; if (n * 16 > t.size()) throw Problem(text(p.filename()) + " is cut off.");
     for (size_t i = 0; i < n; i++) {
         uint32_t a = t.u32(i * 16), size = t.u32(i * 16 + 4), at = t.u32(i * 16 + 8), flags = t.u32(i * 16 + 12);
         if (at & 0x80000000) continue;                       // a folder
@@ -270,12 +270,12 @@ Library::Library(const fs::path& where, uint64_t& memo) {
         if (ends(l, ".img") || ends(l, ".rpf")) packed.push_back(p); else plain.push_back({p, size_t(i->file_size(q))});
     }
     std::sort(packed.begin(), packed.end()); std::sort(plain.begin(), plain.end());
-    std::vector<Table> tables(packed.size());
-    together(packed.size(), [&](size_t i) { try { auto p = root / path(packed[i]); tables[i] = ends(lower(packed[i]), ".rpf") ? openRpf(p, key) : openImg(p, key); } catch (const std::exception&) {} });
+    std::vector<Table> tables(packed.size()); std::vector<char> wrong(packed.size());
+    together(packed.size(), [&](size_t i) { try { auto p = root / path(packed[i]); tables[i] = ends(lower(packed[i]), ".rpf") ? openRpf(p, key) : openImg(p, key); } catch (const std::exception&) { wrong[i] = 1; } });
     archives.push_back({loose, 0, plain.size()});
     for (auto& [p, s] : plain) { auto n = lower(p.substr(p.find_last_of('/') + 1)); items.push_back({p, n, loose, s, kindOf(n), episodeOf(p), {}, root / path(p)}); }
     for (size_t i = 0; i < packed.size(); i++) {
-        if (tables[i].empty()) { problems.push_back(packed[i]); continue; }
+        if (tables[i].empty()) { /* some archives have nothing in them */ if (wrong[i]) problems.push_back(packed[i]); continue; }
         std::string l = lower(packed[i]); bool sound = ends(l, ".rpf") && l.find("audio") != std::string::npos, img = ends(l, ".img");
         archives.push_back({packed[i], items.size(), tables[i].size()});
         for (auto& [n, f] : tables[i]) {

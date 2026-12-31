@@ -1,0 +1,35 @@
+#include "livery.h"
+#include <algorithm>
+
+namespace iv {
+/// One colour, the middle of what the borrowed picture has.
+static Rgba plain(const Texture& t, int w, int h) { auto p = t.pixels(); uint64_t s[4]{}; for (size_t i = 0; i + 3 < p.size(); i += 4) for (size_t k = 0; k < 4; k++) s[k] += p[i + k]; Rgba o{w, h, Data(size_t(w) * size_t(h) * 4)}; uint64_t n = std::max<size_t>(1, p.size() / 4); for (size_t i = 0; i < o.dots.size(); i++) o.dots[i] = uint8_t(s[i & 3] / n); return o; }
+std::optional<Livery> Livery::make(const Item& item, const Model& m) {
+    if (extension(item.file) != "wft" || lower(item.archive).find("vehicles") == std::string::npos) return {}; Livery o; o.file = item.load(); auto r = Resource::open(o.file); auto at = r ? r->ptr(0xB4) : std::nullopt; if (!at) return {}; auto name = stem(item.file); auto borrowed = [&](const Material& q, uint32_t kind) -> const Texture* { auto i = q.textures.find(kind); if (i == q.textures.end() || i->second.empty()) return nullptr; auto t = m.textures.find(i->second); return t == m.textures.end() ? nullptr : &t->second; };
+    auto all = materials(*r, *at); for (size_t i = 0; i < all.size(); i++) { if (all[i].shader.find("paint") == std::string::npos) continue; auto t = borrowed(all[i], Material::diffuse); if (!t || t->home.second.empty() || lower(stem(t->home.second)) == lower(name)) continue; auto n = name + "_body"; if (!o.own.count(n)) o.own[n] = plain(*t, 1024, 2048); o.names[i] = n; if (!o.shine) if (auto s = borrowed(all[i], Material::spec)) o.shine = NewPicture{name + "_shine", plain(*s, 16, 16)}; }
+    if (o.names.empty()) return {}; const float big = 1e9f; o.low = {big, big, big}; o.high = {-big, -big, -big}; for (auto& q : meshes(*r, *at)) for (auto& v : q.vertices) { o.low = {std::min(o.low.x, v.at.x), std::min(o.low.y, v.at.y), std::min(o.low.z, v.at.z)}; o.high = {std::max(o.high.x, v.at.x), std::max(o.high.y, v.at.y), std::max(o.high.z, v.at.z)}; } return o;
+}
+/// Where a place on the car's outside lies in its picture. Each side has a stretch of its own, one below the other.
+std::pair<float, float> Livery::spot(Vec3 p, int side) const {
+    float sx = std::max(high.x - low.x, 0.1f), sy = std::max(high.y - low.y, 0.1f), sz = std::max(high.z - low.z, 0.1f), x = std::clamp((p.x - low.x) / sx, 0.f, 1.f), y = std::clamp((p.y - low.y) / sy, 0.f, 1.f), z = std::clamp((p.z - low.z) / sz, 0.f, 1.f), w = sx, h = sz, all = 3 * h + 2 * w, u, v; const float gap = 0.006f;
+    const float from[] = {0, h, 2 * h, 2 * h + w, 2 * h + 2 * w, 2 * h + 2 * w}, tall[] = {h, h, w, w, h, h}; switch (side) { case 0: u = y; v = 1 - z; break; case 1: u = 1 - y; v = 1 - z; break; case 2: u = y; v = x; break; case 3: u = y; v = 1 - x; break; case 4: u = x * 0.5f; v = 1 - z; break; default: u = 1 - x * 0.5f; v = 1 - z; }
+    return {side < 4 ? gap + u * (1 - 2 * gap) : side == 4 ? gap + u * (1 - 4 * gap) : 1 - gap - (1 - u) * (1 - 4 * gap), (from[side] + v * tall[side]) / all * (1 - 2 * gap) + gap};
+}
+static int sideOf(Vec3 n) { float x = std::abs(n.x), y = std::abs(n.y), z = std::abs(n.z); return x >= y && x >= z ? (n.x > 0 ? 0 : 1) : z >= y ? (n.z > 0 ? 2 : 3) : n.y > 0 ? 4 : 5; }
+Data Livery::model(const std::set<std::string>* use) const {
+    Growing f(file); auto d = f.ptr(0xB4); auto g = d ? f.ptr(*d + 8) : std::nullopt; if (!g) throw Problem("This car couldn't be read."); auto shaders = f.list(*g + 8); std::set<size_t> wanted;
+    for (auto& [i, n] : names) { if ((use && !use->count(n)) || i >= shaders.size()) continue; size_t s = shaders[i]; auto p = f.ptr(s + 0x14), k = f.ptr(s + 0x24), h = f.ptr(s + 0x34); if (!p || !k || !h) continue;
+        for (size_t j = 0; j < f.u32(s + 0x1C); j++) { uint32_t kind = f.u32(*h + 4 * j); if (f.u8(*k + j) || !(kind == Material::diffuse || (shine && kind == Material::spec))) continue; auto x = f.ptr(*p + 4 * j); if (!x) continue; size_t c = f.add(f.bytes(*x, 0x20)), t = f.add(kind == Material::diffuse ? n : shine->name); f.link(c + 0x14, t); f.link(*p + 4 * j, c); } wanted.insert(i); }
+    if (!wanted.empty()) for (size_t l = 0; l < 4; l++) if (auto lod = f.ptr(*d + 0x40 + 4 * l)) for (size_t m : f.list(*lod)) { auto map = f.ptr(m + 0x10); if (!map) continue; auto parts = f.list(m + 4); for (size_t i = 0; i < parts.size(); i++) if (wanted.count(f.u16(*map + 2 * i))) unfold(f, parts[i]); } return f.file();
+}
+/// Gives a stretch of the body its places in the new picture. Corners where two sides meet are doubled, everything else about them stays.
+void Livery::unfold(Growing& f, size_t g) const {
+    auto vb = f.ptr(g + 0xC), ib = f.ptr(g + 0x1C); if (!vb || !ib) return; auto e = f.ptr(*vb + 0x10), vd = f.phys(*vb + 8), id = f.phys(*ib + 8); if (!e || !vd || !id) return; size_t step = f.u32(*vb + 0xC), n = f.u16(*vb + 4), ni = f.u32(*ib + 4); uint32_t flags = f.u32(*e); uint64_t kinds = uint64_t(f.u32(*e + 8)) | uint64_t(f.u32(*e + 12)) << 32;
+    size_t at = SIZE_MAX, o = 0; for (int k = 0; k < 16; k++) if (flags >> k & 1) { static const size_t room[] = {2, 4, 6, 8, 4, 8, 12, 16}; size_t t = size_t(kinds >> (4 * k) & 15); if (k == 6) { if (t != 5) return; at = o; } o += t < 8 ? room[t] : 4; } if (at == SIZE_MAX || step < 12 || at + 8 > step || !n || ni < 3 || *vd + n * step > f.p.size() || *id + 2 * ni > f.p.size()) return;
+    Data old(f.p.begin() + ptrdiff_t(*vd), f.p.begin() + ptrdiff_t(*vd + n * step)), out; std::vector<uint16_t> faces(ni); std::memcpy(faces.data(), f.p.data() + *id, 2 * ni); auto place = [&](size_t i) { float a[3]; std::memcpy(a, old.data() + i * step, 12); return Vec3{a[0], a[1], a[2]}; }; std::unordered_map<size_t, size_t> made; out.reserve(old.size() * 5 / 4);
+    for (size_t t = 0; t + 2 < ni; t += 3) { size_t c[] = {faces[t], faces[t + 1], faces[t + 2]}; if (c[0] >= n || c[1] >= n || c[2] >= n) continue; Vec3 p[] = {place(c[0]), place(c[1]), place(c[2])}; int s = sideOf(cross(p[1] - p[0], p[2] - p[0]));
+        for (size_t k = 0; k < 3; k++) { size_t key = c[k] * 6 + size_t(s); auto [i, fresh] = made.emplace(key, made.size()); faces[t + k] = uint16_t(i->second); if (!fresh) continue; size_t b = out.size(); out.insert(out.end(), old.begin() + ptrdiff_t(c[k] * step), old.begin() + ptrdiff_t((c[k] + 1) * step)); auto [u, v] = spot(p[k], s); std::memcpy(out.data() + b + at, &u, 4); std::memcpy(out.data() + b + at + 4, &v, 4); } }
+    size_t count = made.size(); if (!count || count >= 65535) return; f.drop(*vd, n * step); size_t nd = f.addData(out); f.set(*vb + 4, uint16_t(count)); f.data(*vb + 8, nd); f.data(*vb + 0x18, nd); f.set(g + 0x34, uint16_t(count)); std::memcpy(f.p.data() + *id, faces.data(), 2 * ni);
+}
+Model Livery::worn(const Library& lib, const Item& item) const { auto m = openModel(lib, item, model()); auto put = [&](const std::string& n, const Rgba& p) { Texture t; t.name = n; t.width = p.width; t.height = p.height; t.format = 21; t.data = p.dots; for (size_t i = 0; i + 3 < t.data.size(); i += 4) std::swap(t.data[i], t.data[i + 2]); m.textures[n] = std::move(t); }; for (auto& [n, p] : own) put(n, p); if (shine) put(shine->name, shine->picture); return m; }
+} // namespace iv

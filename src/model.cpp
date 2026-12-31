@@ -106,8 +106,9 @@ size_t Model::triangles() const { size_t n = 0; for (auto& m : meshes) n += m.in
 static std::string drawableName(uint32_t h) {
     static const auto names = [] { std::map<uint32_t, std::string> m; for (auto k : {"head", "uppr", "lowr", "suse", "hand", "feet", "jack", "hair", "sus2", "teef", "face", "decl", "berd", "accs", "task"}) for (int i = 0; i < 100; i++) for (auto e : {"_u", "_r", ""}) { char b[24]; snprintf(b, sizeof b, "%s_%03d%s", k, i, e); m[joaat(b)] = b; } return m; }(); auto i = names.find(h); if (i != names.end()) return i->second; char b[12]; snprintf(b, sizeof b, "%08x", h); return b;
 }
-Model openModel(const Library& lib, const Item& item) {
-    Model out; auto r = Resource::open(item.load()); if (!r) throw Problem("This file can't be read as a model."); std::string ext = extension(item.file), name = stem(item.file);
+Model openModel(const Library& lib, const Item& item) { return openModel(lib, item, item.load()); }
+Model openModel(const Library& lib, const Item& item, const Data& d_) {
+    Model out; auto r = Resource::open(d_); if (!r) throw Problem("This file can't be read as a model."); std::string ext = extension(item.file), name = stem(item.file);
     auto add = [&](Textures t, std::pair<std::string, std::string> home = {}) { for (auto& [k, x] : t) { std::string n = x.name; x.home = home; out.textures.emplace(n, std::move(x)); } };
     auto dictionary = [&](const std::string& n) { if (auto i = lib.find(n + ".wtd", item.episode)) if (auto t = Resource::open(i->load())) add(textures(*t), {i->archive, i->name}); };
     auto place = [&](std::vector<Mesh> list, const std::vector<Matrix>& bones) { for (auto& m : list) {

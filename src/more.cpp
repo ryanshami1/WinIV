@@ -10,10 +10,10 @@ static std::string utf8(const Blob& b, size_t p) {
     return s;
 }
 std::optional<Words> Words::open(const Data& d) {
-    Blob b(d); if (d.size() <= 24 || b.u32(4) != 0x4C424154) return {}; Words w; w.mark = b.u32(0);
-    for (size_t i = 0; i < std::min<size_t>(b.u32(8) / 12, d.size() / 12); i++) {
-        size_t o = b.u32(20 + 12 * i); if (b.u32(o) != 0x59454B54) o += 8; if (b.u32(o) != 0x59454B54) return {}; size_t n = b.u32(o + 4) / 8, t = o + 8 + n * 8; if (n > d.size() / 8 || b.u32(t) != 0x54414454) return {};
-        Table q; q.name = b.str(12 + 12 * i, 8); for (size_t k = 0; k < n; k++) q.lines.push_back({b.u32(o + 12 + 8 * k), utf8(b, t + 8 + b.u32(o + 8 + 8 * k)), b.u32(o + 8 + 8 * k)}); w.tables.push_back(std::move(q));
+    Blob b(d); if (d.size() <= 24) return {}; Words w; w.mark = b.u32(0); w.bare = b.u32(4) == 0x59454B54; if (!w.bare && b.u32(4) != 0x4C424154) return {};
+    for (size_t i = 0; i < (w.bare ? 1 : std::min<size_t>(b.u32(8) / 12, d.size() / 12)); i++) {
+        size_t o = w.bare ? 4 : b.u32(20 + 12 * i); if (b.u32(o) != 0x59454B54) o += 8; if (b.u32(o) != 0x59454B54) return {}; size_t n = b.u32(o + 4) / 8, t = o + 8 + n * 8; if (n > d.size() / 8 || b.u32(t) != 0x54414454) return {};
+        Table q; if (!w.bare) q.name = b.str(12 + 12 * i, 8); for (size_t k = 0; k < n; k++) q.lines.push_back({b.u32(o + 12 + 8 * k), utf8(b, t + 8 + b.u32(o + 8 + 8 * k)), b.u32(o + 8 + 8 * k)}); w.tables.push_back(std::move(q));
     }
     return w;
 }

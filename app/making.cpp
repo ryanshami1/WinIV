@@ -6,7 +6,7 @@ enum { tabPlaces = 4, tabMoves, tabScenes, tabSounds, tabLife, tabMap };
 // Keeping what was made -----------------------------------------------------------------
 fs::path App::makingPlace() const { return making.folder.empty() ? place() : making.folder; }
 void App::readScenes() { making.scenes = iv::Story::saved(makingPlace() / "Scenes"); }
-void App::keepCity() {
+void App::keepCity() { if (silent) return;
     if (!outing || !outing->town) return; auto& t = *outing->town; auto& m = making; if (t.changes == m.kept) return; m.kept = t.changes; m.since = now();
     try { auto f = makingPlace(); fs::create_directories(f); auto j = iv::Json::many(); for (auto& a : t.story ? t.outside() : t.present()) j.list.push_back(a.json()); auto s = j.write(); iv::writeAll(f / "city.json", iv::Data(s.begin(), s.end())); if (t.story) { auto q = t.written(); q.weather = sky; q.save(f / "Scenes"); } } catch (const std::exception& e) { notice = wide(e.what()); }
 }

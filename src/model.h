@@ -32,7 +32,7 @@ std::vector<Material> materials(const Resource& r, size_t drawable);
 
 /// Everything needed to show a file.
 struct Model { std::vector<Mesh> meshes; /* the models in one file, each a run of meshes; `at` is where it starts in the file */ struct Part { std::string name; size_t at = 0, first = 0, count = 0; bool own = true; }; std::vector<Part> parts; std::map<std::string, Texture> textures; Vec3 low, high; size_t triangles() const; };
-Model openModel(const Library& lib, const Item& item);
+Model openModel(const Library& lib, const Item& item); /* the same with other contents */ Model openModel(const Library& lib, const Item& item, const Data& d);
 /// A .wtd's pictures, by name.
 std::vector<Texture> openTextures(const Item& item);
 /// Text files as UTF-8. The game writes them the Western Windows way.

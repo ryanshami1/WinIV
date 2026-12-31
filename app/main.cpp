@@ -72,7 +72,7 @@ static int shots(const fs::path& to) {
     a.go(App::Page::files); a.open(2); if (safeName("..\\..\\x/y") != ".._.._x_y" || safeName("..") != "_" || safeName("nul") != "_nul") return 5; if (a.shown.size() != 400) return 3; a.type(L'9'); bool less = a.shown.size() < 400 && !a.shown.empty(); a.type(8); return less && a.shown.size() == 400 ? 0 : 4;
 }
 
-static App* app = nullptr;
+int tour(const fs::path& to, const fs::path& game); static App* app = nullptr;
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
     if (!app || !app->gpu) return DefWindowProcW(w, m, a, b); auto again = [&] { InvalidateRect(w, nullptr, FALSE); }; auto at = [&] { app->move(float(GET_X_LPARAM(b)) / app->scale, float(GET_Y_LPARAM(b)) / app->scale); };
     try { switch (m) {
@@ -99,6 +99,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
 }
 int WINAPI wWinMain(HINSTANCE me, HINSTANCE, PWSTR, int show) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE); int n = 0; auto args = CommandLineToArgvW(GetCommandLineW(), &n);
+    if (n > 3 && !wcscmp(args[1], L"--tour")) return tour(args[2], args[3]);
     if (n > 2 && !wcscmp(args[1], L"--shots")) { try { return shots(args[2]); } catch (const std::exception& e) { std::ofstream(fs::path(args[2]) / "problem.txt") << e.what() << "\n"; return 1; } }
     static App a; BOOL anim = TRUE; SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &anim, 0); a.calm = !anim;
     WNDCLASSEXW c{sizeof c}; c.style = CS_DBLCLKS; c.lpfnWndProc = proc; c.hInstance = me; c.hCursor = LoadCursorW(nullptr, IDC_ARROW); c.hIcon = LoadIconW(me, MAKEINTRESOURCEW(1)); c.lpszClassName = L"WinIV"; RegisterClassExW(&c);

@@ -102,6 +102,6 @@ Data Words::data() const {
         for (size_t k : order) { at[k] = words.size(); auto& s = t.lines[k].text; for (size_t p = 0; p < s.size();) { uint8_t c = uint8_t(s[p]); int more = c < 0x80 ? 0 : c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3; uint32_t v = more == 0 ? c : more == 1 ? c & 31 : more == 2 ? c & 15 : c & 7; p++; for (; more && p < s.size(); more--) v = v << 6 | (uint8_t(s[p++]) & 63); if (v >= 0x10000) { v -= 0x10000; unit(words, 0xD800 + (v >> 10)); unit(words, 0xDC00 + (v & 1023)); } else unit(words, v); } unit(words, 0); }
         for (size_t k = 0; k < t.lines.size(); k++) { four(keys, at[k]); four(keys, t.lines[k].key); } say(body, "TKEY"); four(body, keys.size()); body.insert(body.end(), keys.begin(), keys.end()); say(body, "TDAT"); four(body, words.size()); body.insert(body.end(), words.begin(), words.end());
     }
-    Data o; four(o, mark); say(o, "TABL"); four(o, list.size()); o.insert(o.end(), list.begin(), list.end()); o.insert(o.end(), body.begin(), body.end()); return o;
+    Data o; four(o, mark); if (bare) { o.insert(o.end(), body.begin(), body.end()); return o; } say(o, "TABL"); four(o, list.size()); o.insert(o.end(), list.begin(), list.end()); o.insert(o.end(), body.begin(), body.end()); return o;
 }
 } // namespace iv
