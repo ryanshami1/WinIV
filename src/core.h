@@ -55,8 +55,9 @@ public:
     static Key find(const fs::path& exe, const fs::path& sample, uint64_t& memo);
     explicit Key(const uint8_t* k);
     void decrypt(Data& d) const;
+    void encrypt(Data& d) const;
 private:
-    std::array<uint32_t, 60> round{};
+    std::array<uint32_t, 60> round{}, forth{};
 };
 
 /// Reads pieces of a file. Can be used by many threads at once.
@@ -103,6 +104,10 @@ public:
 enum class Kind { model, texture, animation, audio, cutscene, script, collision, text, other };
 constexpr int kinds = 9;
 const char* title(Kind k);
+/// Judged by the name, in small letters.
+Kind kindOf(const std::string& name);
+/// "TLAD/", "TBoGT/" or nothing.
+std::string episodeOf(const std::string& path);
 
 /// One file of the game: in an archive, or loose in its folder.
 struct Item {

@@ -73,7 +73,7 @@ struct Boxes {
 };
 const Boxes box;
 
-void expand(const uint8_t* k, uint32_t* w) {
+void expand(const uint8_t* k, uint32_t* w, uint32_t* forth = nullptr) {
     std::memcpy(w, k, 32); uint8_t rc = 1;
     auto sub = [](uint32_t x) { return uint32_t(box.s[x & 255]) | uint32_t(box.s[x >> 8 & 255]) << 8 | uint32_t(box.s[x >> 16 & 255]) << 16 | uint32_t(box.s[x >> 24]) << 24; };
     for (int i = 8; i < 60; i++) {
@@ -81,6 +81,7 @@ void expand(const uint8_t* k, uint32_t* w) {
         if (i % 8 == 0) { x = sub(x >> 8 | x << 24) ^ rc; rc = Boxes::twice(rc); } else if (i % 8 == 4) x = sub(x);
         w[i] = w[i - 8] ^ x;
     }
+    if (forth) std::memcpy(forth, w, 240);
     // Turned round once, so that every round of the way back is only table lookups.
     for (int i = 4; i < 56; i++) { uint32_t x = w[i]; w[i] = box.t[0][box.s[x & 255]] ^ box.t[1][box.s[x >> 8 & 255]] ^ box.t[2][box.s[x >> 16 & 255]] ^ box.t[3][box.s[x >> 24]]; }
 }
@@ -94,10 +95,18 @@ void back(const uint32_t* w, uint8_t* b) {
     for (int i = 0; i < 4; i++) n[i] = (uint32_t(box.inv[a[i] & 255]) | uint32_t(box.inv[a[(i + 3) & 3] >> 8 & 255]) << 8 | uint32_t(box.inv[a[(i + 2) & 3] >> 16 & 255]) << 16 | uint32_t(box.inv[a[(i + 1) & 3] >> 24]) << 24) ^ w[i];
     std::memcpy(b, n, 16);
 }
+void ahead(const uint32_t* w, uint8_t* b) {
+    uint32_t a[4]; std::memcpy(a, b, 16); for (int i = 0; i < 4; i++) a[i] ^= w[i];
+    for (int r = 1; r < 15; r++) { uint8_t s[16], n[16]; std::memcpy(s, a, 16); for (int c = 0; c < 4; c++) for (int k = 0; k < 4; k++) n[4 * c + k] = box.s[s[4 * ((c + k) & 3) + k]];
+        if (r < 14) for (int c = 0; c < 4; c++) { uint8_t* q = n + 4 * c; uint8_t all = uint8_t(q[0] ^ q[1] ^ q[2] ^ q[3]), f = q[0]; for (int k = 0; k < 4; k++) q[k] = uint8_t(q[k] ^ all ^ Boxes::twice(uint8_t(q[k] ^ (k < 3 ? q[k + 1] : f)))); }
+        std::memcpy(a, n, 16); for (int i = 0; i < 4; i++) a[i] ^= w[4 * r + i]; }
+    std::memcpy(b, a, 16);
+}
 constexpr uint32_t imgMagic = 0xA94E2A52;
 }
 
-Key::Key(const uint8_t* k) { expand(k, round.data()); }
+Key::Key(const uint8_t* k) { expand(k, round.data(), forth.data()); }
+void Key::encrypt(Data& d) const { for (size_t i = 0; i + 16 <= d.size(); i += 16) for (int n = 0; n < 16; n++) ahead(forth.data(), d.data() + i); }
 void Key::decrypt(Data& d) const { for (size_t i = 0; i + 16 <= d.size(); i += 16) for (int n = 0; n < 16; n++) back(round.data(), d.data() + i); }
 
 /// Tries every aligned piece of 32 bytes of the program on the start of an archive whose first bytes are known.
@@ -244,12 +253,12 @@ std::vector<std::pair<uint32_t, size_t>> Resource::dictionary() const {
 // MARK: the game
 
 const char* title(Kind k) { static const char* t[] = {"models", "textures", "animations", "audio", "scene files", "scripts", "collision", "text", "other"}; return t[int(k)]; }
-static Kind kind(const std::string& name) {
+Kind kindOf(const std::string& name) {
     static const std::map<std::string, Kind> k = {{"wdr", Kind::model}, {"wdd", Kind::model}, {"wft", Kind::model}, {"wtd", Kind::texture}, {"wad", Kind::animation}, {"cut", Kind::cutscene}, {"sco", Kind::script}, {"wbn", Kind::collision}, {"wbd", Kind::collision},
         {"gxt", Kind::text}, {"txt", Kind::text}, {"dat", Kind::text}, {"ide", Kind::text}, {"ipl", Kind::text}, {"xml", Kind::text}, {"csv", Kind::text}, {"ini", Kind::text}, {"cfg", Kind::text}, {"fxl", Kind::text}, {"cmb", Kind::text}, {"sps", Kind::text}, {"meta", Kind::text}, {"srl", Kind::text}, {"ped", Kind::text}};
     auto i = k.find(extension(name)); return i == k.end() ? Kind::other : i->second;
 }
-static std::string episode(const std::string& p) { std::string l = lower(p.substr(0, 6)); return starts(l, "tlad/") ? "TLAD/" : l == "tbogt/" ? "TBoGT/" : ""; }
+std::string episodeOf(const std::string& p) { std::string l = lower(p.substr(0, 6)); return starts(l, "tlad/") ? "TLAD/" : l == "tbogt/" ? "TBoGT/" : ""; }
 
 Data Item::load() const {
     if (entry) return entry->load();
@@ -271,15 +280,15 @@ Library::Library(const fs::path& where, uint64_t& memo) {
     std::vector<Table> tables(packed.size());
     together(packed.size(), [&](size_t i) { try { auto p = root / path(packed[i]); tables[i] = ends(lower(packed[i]), ".rpf") ? openRpf(p, key) : openImg(p, key); } catch (const std::exception&) {} });
     archives.push_back({loose, 0, plain.size()});
-    for (auto& [p, s] : plain) { auto n = lower(p.substr(p.find_last_of('/') + 1)); items.push_back({p, n, loose, s, kind(n), episode(p), {}, root / path(p)}); }
+    for (auto& [p, s] : plain) { auto n = lower(p.substr(p.find_last_of('/') + 1)); items.push_back({p, n, loose, s, kindOf(n), episodeOf(p), {}, root / path(p)}); }
     for (size_t i = 0; i < packed.size(); i++) {
         if (tables[i].empty()) { problems.push_back(packed[i]); continue; }
         std::string l = lower(packed[i]); bool sound = ends(l, ".rpf") && l.find("audio") != std::string::npos, img = ends(l, ".img");
         archives.push_back({packed[i], items.size(), tables[i].size()});
         for (auto& [n, f] : tables[i]) {
             std::string shown = n; if (n[0] == '#') { char b[16]; std::snprintf(b, sizeof b, "%08x", unsigned(std::stoul(n.substr(1)))); shown = b; }
-            if (img) home.emplace(episode(packed[i]) + n, items.size());
-            items.push_back({shown, shown, packed[i], f.size, sound ? Kind::audio : kind(n), episode(packed[i]), f, {}});
+            if (img) home.emplace(episodeOf(packed[i]) + n, items.size());
+            items.push_back({shown, shown, packed[i], f.size, sound ? Kind::audio : kindOf(n), episodeOf(packed[i]), f, {}});
         }
     }
     for (const char* f : {"common/data/vehicles.ide", "TLAD/common/data/vehicles.ide", "TBoGT/common/data/vehicles.ide"}) {
