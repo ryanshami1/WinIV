@@ -92,6 +92,7 @@ void Gpu::logo(Box b, bool dark) {
     auto shape = [&](std::initializer_list<D2D1_POINT_2F> p) { ComPtr<ID2D1PathGeometry1> g; ComPtr<ID2D1GeometrySink> s; if (FAILED(d2d->CreatePathGeometry(&g)) || FAILED(g->Open(&s))) return; s->BeginFigure(*p.begin(), D2D1_FIGURE_BEGIN_FILLED); for (auto q : p) s->AddLine(q); s->EndFigure(D2D1_FIGURE_END_CLOSED); s->Close(); dc->FillGeometry(g.Get(), ink(dark ? 0 : 0xFFFFFF, 1)); };
     shape({at(192, 304), at(317, 304), at(317, 720), at(192, 720)}); shape({at(380, 304), at(512, 304), at(606, 577), at(699, 304), at(832, 304), at(681, 720), at(530, 720)});
 }
+void Gpu::image(const Picture& p, Box b) { if (p.width < 1 || p.height < 1) return; auto& i = images[&p]; std::swap(bitmap, i); auto was = shown; shown = bitmap ? &p : nullptr; try { picture(p, b); } catch (...) { std::swap(bitmap, i); shown = was; throw; } std::swap(bitmap, i); shown = was; }
 void Gpu::picture(const Picture& p, Box b) {
     if (p.width < 1 || p.height < 1) return;
     if (shown != &p) {

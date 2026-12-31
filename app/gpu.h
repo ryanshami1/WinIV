@@ -52,6 +52,8 @@ public:
     float width(const std::wstring& s, float size, int weight = 400);
     void logo(Box b, bool dark);
     void picture(const Picture& p, Box b);
+    /// A small picture that stays the same, such as a logo. Several can be on a page.
+    void image(const Picture& p, Box b); void forgetImages() { images.clear(); }
     void forgetPicture() { shown = nullptr; bitmap.Reset(); }
     void scene(const Scene& s, Box b, const Camera& c);
     void forgetScene() { loaded = nullptr; parts.clear(); worn.clear(); }
@@ -68,7 +70,7 @@ private:
     ComPtr<ID3D11Device> dev; ComPtr<ID3D11DeviceContext> ctx; ComPtr<ID2D1Factory1> d2d; ComPtr<ID2D1Device> dd; ComPtr<ID2D1DeviceContext> dc; ComPtr<IDWriteFactory> write;
     ComPtr<IDXGISwapChain1> chain; ComPtr<ID3D11Texture2D> off; ComPtr<ID2D1SolidColorBrush> brush; ComPtr<ID2D1Bitmap1> back;
     std::map<std::tuple<int, int, bool>, ComPtr<IDWriteTextFormat>> formats;
-    const Picture* shown = nullptr; ComPtr<ID2D1Bitmap1> bitmap;
+    const Picture* shown = nullptr; ComPtr<ID2D1Bitmap1> bitmap; std::map<const Picture*, ComPtr<ID2D1Bitmap1>> images;
     const Scene* loaded = nullptr; std::vector<Part> parts; std::map<std::string, ComPtr<ID3D11ShaderResourceView>> worn; float scale = 1;
     ComPtr<ID3D11VertexShader> vs; ComPtr<ID3D11PixelShader> ps; ComPtr<ID3D11InputLayout> layout; ComPtr<ID3D11Buffer> knobs, joints; ComPtr<ID3D11SamplerState> sampler; ComPtr<ID3D11RasterizerState> both; ComPtr<ID3D11BlendState> mix; ComPtr<ID3D11DepthStencilState> look; ComPtr<ID3D11ShaderResourceView> white;
     UINT rw = 0, rh = 0; ComPtr<ID3D11Texture2D> many, one, depth; ComPtr<ID3D11RenderTargetView> rtv; ComPtr<ID3D11DepthStencilView> dsv; ComPtr<ID2D1Bitmap1> oneBitmap;

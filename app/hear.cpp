@@ -1,15 +1,16 @@
-// WinIV: the sound of the city. A stream that never stops, and the list of everything there is to hear.
+// WinIV: a stream of sound that never stops, and the list of everything there is to hear.
 #include "app.h"
 using Sort_ = iv::Noise::Kind;
 
 /// Four short pieces go round: whenever Windows is done with one it is filled again.
-Stream::Stream(std::shared_ptr<iv::Ears> e) : ears(std::move(e)), beat(clock_()) {
+Stream::Stream(std::shared_ptr<iv::Ears> e) : Stream(Fill([this, e](float* l, float* r, int n) { e->mixer.volume = on && clock_() - beat < 0.4 ? 1.f : 0.f; e->mixer.render(l, r, n); })) {}
+Stream::Stream(Fill f_) : make(std::move(f_)), beat(clock_()) {
     WAVEFORMATEX f{WAVE_FORMAT_PCM, 2, iv::Mixer::rate, iv::Mixer::rate * 4, 4, 16, 0}; bell = CreateEventW(nullptr, FALSE, FALSE, nullptr); if (!bell || waveOutOpen(&out, WAVE_MAPPER, &f, DWORD_PTR(bell), 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) { out = nullptr; return; } hand = std::thread([this] { run(); });
 }
 Stream::~Stream() { stop = true; if (bell) SetEvent(bell); if (hand.joinable()) hand.join(); if (out) { waveOutReset(out); for (auto& h : heads) if (h.dwFlags & WHDR_PREPARED) waveOutUnprepareHeader(out, &h, sizeof h); waveOutClose(out); } if (bell) CloseHandle(bell); }
 double Stream::clock_() { return double(GetTickCount64()) / 1000; }
 void Stream::run() {
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST); std::vector<float> l(size), r(size); auto fill = [&](size_t i) { auto& m = ears->mixer; m.volume = on && clock_() - beat < 0.4 ? 1.f : 0.f; m.render(l.data(), r.data(), int(size)); for (size_t k = 0; k < size; k++) { data[i][2 * k] = int16_t(l[k] * 32767); data[i][2 * k + 1] = int16_t(r[k] * 32767); } auto& h = heads[i]; h.dwFlags &= ~DWORD(WHDR_DONE); waveOutWrite(out, &h, sizeof h); };
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST); std::vector<float> l(size), r(size); auto fill = [&](size_t i) { make(l.data(), r.data(), int(size)); for (size_t k = 0; k < size; k++) { data[i][2 * k] = int16_t(l[k] * 32767); data[i][2 * k + 1] = int16_t(r[k] * 32767); } auto& h = heads[i]; h.dwFlags &= ~DWORD(WHDR_DONE); waveOutWrite(out, &h, sizeof h); };
     for (size_t i = 0; i < pieces; i++) { data[i].resize(size * 2); heads[i] = {}; heads[i].lpData = reinterpret_cast<LPSTR>(data[i].data()); heads[i].dwBufferLength = DWORD(size * 4); if (waveOutPrepareHeader(out, &heads[i], sizeof heads[i]) != MMSYSERR_NOERROR) return; fill(i); } while (!stop) { WaitForSingleObject(bell, 200); for (size_t i = 0; i < pieces && !stop; i++) if (heads[i].dwFlags & WHDR_DONE) fill(i); }
 }
 
