@@ -14,6 +14,7 @@
 #include <wrl/client.h>
 #include <map>
 #include <string>
+#include "../src/anim.h"
 #include "../src/paint.h"
 
 using Microsoft::WRL::ComPtr;
@@ -26,7 +27,7 @@ void ok(HRESULT h, const char* what);
 
 /// A model on its way to the screen: pictures are already unpacked, so that this can be made on another thread.
 struct Picture { int width = 0, height = 0; iv::Data rgba; };
-struct Scene { iv::Model model; std::map<std::string, Picture> pictures; /* the meshes that are shown */ size_t first = 0, count = SIZE_MAX; };
+struct Scene { iv::Model model; std::map<std::string, Picture> pictures; /* the meshes that are shown */ size_t first = 0, count = SIZE_MAX; /* what moves its corners away from rest, bone by bone, and where it is moved as a whole */ std::vector<iv::Matrix> pose; iv::Vec3 shift; };
 using iv::Camera;
 
 class Gpu {
@@ -56,7 +57,7 @@ public:
     void repaint(const Scene& s, const std::string& name, iv::Easel::Area a);
     float fade = 1;
 private:
-    struct Part { ComPtr<ID3D11Buffer> v, i; ComPtr<ID3D11ShaderResourceView> tex; UINT count = 0; int bucket = 0; size_t mesh = 0; };
+    struct Part { ComPtr<ID3D11Buffer> v, i; ComPtr<ID3D11ShaderResourceView> tex; UINT count = 0; int bucket = 0; size_t mesh = 0; bool skinned = false; int bone = 0; };
     IDWriteTextFormat* format(float size, int weight, bool fixed);
     ID2D1SolidColorBrush* ink(uint32_t rgb, float a);
     void target(); void upload(const Scene& s); void room(UINT w, UINT h);
@@ -65,7 +66,7 @@ private:
     std::map<std::tuple<int, int, bool>, ComPtr<IDWriteTextFormat>> formats;
     const Picture* shown = nullptr; ComPtr<ID2D1Bitmap1> bitmap;
     const Scene* loaded = nullptr; std::vector<Part> parts; std::map<std::string, ComPtr<ID3D11ShaderResourceView>> worn; float scale = 1;
-    ComPtr<ID3D11VertexShader> vs; ComPtr<ID3D11PixelShader> ps; ComPtr<ID3D11InputLayout> layout; ComPtr<ID3D11Buffer> knobs; ComPtr<ID3D11SamplerState> sampler; ComPtr<ID3D11RasterizerState> both; ComPtr<ID3D11BlendState> mix; ComPtr<ID3D11DepthStencilState> look; ComPtr<ID3D11ShaderResourceView> white;
+    ComPtr<ID3D11VertexShader> vs; ComPtr<ID3D11PixelShader> ps; ComPtr<ID3D11InputLayout> layout; ComPtr<ID3D11Buffer> knobs, joints; ComPtr<ID3D11SamplerState> sampler; ComPtr<ID3D11RasterizerState> both; ComPtr<ID3D11BlendState> mix; ComPtr<ID3D11DepthStencilState> look; ComPtr<ID3D11ShaderResourceView> white;
     UINT rw = 0, rh = 0; ComPtr<ID3D11Texture2D> many, one, depth; ComPtr<ID3D11RenderTargetView> rtv; ComPtr<ID3D11DepthStencilView> dsv; ComPtr<ID2D1Bitmap1> oneBitmap;
 };
 void writePng(const std::filesystem::path& p, int w, int h, const uint8_t* rgba);

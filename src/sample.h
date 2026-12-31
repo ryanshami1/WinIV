@@ -1,0 +1,28 @@
+// WinIV: a made-up person who walks, for the checks and pictures on machines without the game.
+#pragma once
+#include "anim.h"
+#include <cmath>
+
+namespace iv::sample {
+inline Skeleton bones() {
+    struct B { const char* n; int up; Vec3 at; }; const B l[] = {{"Char_Root", -1, {}}, {"Char_Pelvis", 0, {}}, {"Char_Spine", 1, {0, 0, 0.12f}}, {"Char_Neck", 2, {0, 0, 0.45f}}, {"Char_Head", 3, {0, 0, 0.1f}}, {"Char_L_UpperArm", 2, {-0.2f, 0, 0.38f}}, {"Char_L_Forearm", 5, {0, 0, -0.28f}}, {"Char_L_Hand", 6, {0, 0, -0.26f}}, {"Char_R_UpperArm", 2, {0.2f, 0, 0.38f}}, {"Char_R_Forearm", 8, {0, 0, -0.28f}}, {"Char_R_Hand", 9, {0, 0, -0.26f}}, {"Char_L_Thigh", 1, {-0.1f, 0, -0.05f}}, {"Char_L_Calf", 11, {0, 0, -0.42f}}, {"Char_L_Foot", 12, {0, 0, -0.42f}}, {"Char_R_Thigh", 1, {0.1f, 0, -0.05f}}, {"Char_R_Calf", 14, {0, 0, -0.42f}}, {"Char_R_Foot", 15, {0, 0, -0.42f}}};
+    std::vector<Skeleton::Bone> o; int id = 0; for (auto& b : l) o.push_back({b.n, id++, b.up, b.at, {}}); return Skeleton(o);
+}
+/// A box on every bone.
+inline Model body(const Skeleton& s, const std::string& picture) {
+    Mesh m; m.skinned = true; m.material.textures[Material::diffuse] = picture; for (size_t i = 1; i < s.bones.size(); i++) { Vec3 a = spot(s.bind[i]), b = a + Vec3{0, 0, 0.18f}; bool foot = s.bones[i].name.find("Foot") != std::string::npos; float w = 0.055f, d = 0.055f; for (auto& k : s.bones) if (k.parent == int(i) && std::abs(k.at.x) < 0.01f) b = a + k.at; if (i == 1) w = 0.13f; if (i == 2) w = 0.16f; if (i == 4) { w = 0.09f; d = 0.1f; b.z += 0.04f; } if (foot) { b = a + Vec3{0, 0, -0.07f}; d = 0.12f; } if (s.bones[i].name.find("Hand") != std::string::npos) b = a + Vec3{0, 0, -0.12f};
+        Vec3 lo{a.x - w, a.y - d + (foot ? 0.05f : 0), std::min(a.z, b.z)}, hi{a.x + w, a.y + d + (foot ? 0.05f : 0), std::max(a.z, b.z)}; for (int f = 0; f < 6; f++) { auto o = uint16_t(m.vertices.size()); for (int k = 0; k < 4; k++) { float v[3], n[3] = {}; v[f / 2] = float(f % 2); n[f / 2] = f % 2 ? 1.f : -1.f; v[(f / 2 + 1) % 3] = float(k & 1); v[(f / 2 + 2) % 3] = float(k >> 1); Vertex p; p.at = {lo.x + (hi.x - lo.x) * v[0], lo.y + (hi.y - lo.y) * v[1], lo.z + (hi.z - lo.z) * v[2]}; p.normal = {n[0], n[1], n[2]}; p.u = float(k & 1); p.v = float(k >> 1); p.weight[0] = 255; p.bone[0] = uint8_t(i); m.vertices.push_back(p); } for (int k : {0, 1, 2, 2, 1, 3}) m.indices.push_back(uint16_t(o + k)); } }
+    Model o; o.meshes = {m}; o.low = {-0.7f, -0.7f, -1}; o.high = {0.7f, 0.7f, 1}; return o;
+}
+inline Motion walk(const Skeleton& s) {
+    Motion m(s, {s.bind}, 30); auto still = m.turns[0]; m.turns.clear(); m.root.clear(); for (int f = 0; f <= 30; f++) { auto t = still; float w = float(f) / 30 * 6.2831853f; auto swing = [&](const char* n, float a) { int i = s.find(n); for (size_t k = 0; k < t.size(); k++) for (int p = int(k); p >= 0; p = s.bones[size_t(p)].parent) if (p == i) t[k] = around({1, 0, 0}, a) * t[k]; }; swing("Char_L_Thigh", 0.55f * std::sin(w)); swing("Char_R_Thigh", -0.55f * std::sin(w)); swing("Char_L_Calf", -0.4f * (1 + std::cos(w))); swing("Char_R_Calf", -0.4f * (1 - std::cos(w))); swing("Char_L_UpperArm", -0.6f * std::sin(w)); swing("Char_R_UpperArm", 0.6f * std::sin(w)); swing("Char_L_Forearm", 0.5f); swing("Char_R_Forearm", 0.5f); m.turns.push_back(t); m.root.push_back({0, 0, 0.02f * std::cos(2 * w)}); } return m;
+}
+/// A file with one animation, "still", in which nobody moves.
+inline Data still(const Skeleton& s) {
+    Data v(0x40); auto put = [&](size_t o, auto x) { std::memcpy(&v[o], &x, sizeof x); }; auto add = [&](size_t n) { size_t o = (v.size() + 15) & ~size_t(15); v.resize(o + n); return o; }; auto link = [&](size_t o, size_t to) { put(o, uint32_t(to) | 0x50000000u); }; size_t rows = s.bones.size() + 1; put(0, uint32_t(0x1111));
+    size_t keys = add(4), clips = add(4), clip = add(0x30), name = add(24), blocks = add(4), block = add(16), list = add(4 * rows), notes = add(4 * rows); std::memcpy(&v[name], "pack:/still.anim", 16); link(16, keys); put(20, uint16_t(1)); put(22, uint16_t(1)); link(24, clips); put(28, uint16_t(1)); put(30, uint16_t(1)); put(keys, joaat("still")); link(clips, clip); put(clip + 8, uint16_t(2)); put(clip + 10, uint16_t(15)); put(clip + 12, 1.f / 30); link(clip + 20, blocks); put(clip + 24, uint16_t(1)); put(clip + 26, uint16_t(1)); link(clip + 28, name); link(clip + 32, notes); put(clip + 36, uint16_t(rows)); put(clip + 38, uint16_t(rows)); link(blocks, block); link(block, list); put(block + 4, uint16_t(rows)); put(block + 6, uint16_t(rows)); put(block + 12, uint32_t(2));
+    for (size_t i = 0; i < rows; i++) { bool where = i == s.bones.size(); size_t t = add(24), n = where ? 3 : 4; v[t] = where ? 0 : 1; v[t + 1] = where ? 0x10 : 0x11; put(t + 2, uint16_t(where ? 1 : s.bones[i].id)); put(t + 20, uint32_t(n)); link(list + 4 * i, t);
+        for (size_t k = 0; k < n; k++) { bool packed = where && !k; size_t c = add(packed ? 28 : 12); link(t + 4 + 4 * k, c); if (packed) { size_t d = add(4); put(c, uint32_t(0x6666)); put(c + 4, uint32_t(0x600)); link(c + 8, d); put(c + 12, uint32_t(16)); put(c + 16, uint32_t(2)); put(c + 20, 0.f); put(c + 24, 0.f); } else { put(c, uint32_t(0x4444)); put(c + 4, uint32_t(0x400)); put(c + 8, k == 3 ? 1.f : 0.f); } } size_t one = add(4); link(one, t); size_t note = add(16); put(note + 4, uint32_t(15)); link(note + 8, one); put(note + 12, uint16_t(1)); put(note + 14, uint16_t(1)); link(notes + 4 * i, note); }
+    if (v.size() > 16384) throw Problem("The made-up file is too big."); v.resize(16384); Data o{0x52, 0x53, 0x43, 0x05, 1, 0, 0, 0}; uint32_t f = 1 | 6 << 11; for (int k = 0; k < 4; k++) o.push_back(uint8_t(f >> 8 * k)); auto z = deflate(v); o.insert(o.end(), z.begin(), z.end()); return o;
+}
+} // namespace iv::sample

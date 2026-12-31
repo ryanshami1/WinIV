@@ -1,5 +1,6 @@
 // WinIV: where it starts, and the pictures the build machine takes of every page.
 #include "app.h"
+#include "../src/sample.h"
 
 /// Pictures of every page with made-up things, for the build machine, which has no game.
 static int shots(const fs::path& to) {
@@ -30,6 +31,9 @@ static int shots(const fs::path& to) {
         a.go(App::Page::files); a.open(0); a.startPaint(); a.draw(); a.move(560 + 28 + 576 - 300, 380); auto& e = a.paint->easel; e.size = 0.4f; a.move(a.w - 28 - (a.w - 28 - 576 - 28) / 2, 330); a.down(); a.move(a.w - 28 - (a.w - 28 - 576 - 28) / 2 + 60, 350); a.up(); if (!e.dirty() || !e.canUndo()) return 17; shoot("k-paint.png"); e.undo(); if (e.dirty()) return 18; a.paint.reset();
         iv::Sound s; s.rate = 44100; for (int i = 0; i < 44100; i++) { auto v = int16_t(9000 * std::sin(i * 0.05)); s.samples.push_back(v); s.samples.push_back(int16_t(-v)); } iv::writeAll(to / "tone.wav", s.wav()); if (loadSound(to / "tone.wav").samples != s.samples) return 19; fs::rename(to / "tone.wav", to / "tone.dat"); try { auto z = loadSound(to / "tone.dat"); std::ofstream(to / "sample.txt", std::ios::app) << "Windows read " << z.samples.size() << " samples at " << z.rate << "\n"; if (z.rate != 44100 || z.samples.size() < 80000) return 20; } catch (const std::exception& x) { std::ofstream(to / "sample.txt", std::ios::app) << x.what() << "\n"; } fs::remove(to / "tone.dat");
         auto c = std::make_shared<Coming>(); c->from = to / "cube.obj"; c->look = a.content; c->made.notes = {"new material red_paint"}; a.content->model.model.parts = {{"cube", 0, 0, 1, true}, {"wheel_and_pieces", 0, 1, 0, false}}; a.coming = c; shoot("l-own model.png"); a.coming.reset(); a.part = 0; shoot("m-pieces.png"); a.part = -1; auto back = iv::Shape::read(to / "cube.obj"); if (back.triangles() != 12 || back.groups[0].name != "cube_1" || back.looks["checks"].picture.empty()) return 21; }
+    { // someone who walks
+        auto old = a.reader; auto pic = a.content->model.pictures["checks"]; a.reader = [pic](const iv::Library&, const iv::Item&) { auto c = std::make_shared<Content>(); c->what = What::clips; c->bones = iv::sample::bones(); auto still = iv::sample::still(c->bones); c->clips = iv::Clip::open(iv::putMotion(still, iv::Clip::open(still)[0].at, iv::sample::walk(c->bones), c->bones, "walk")); c->model.model = iv::sample::body(c->bones, "checks"); c->model.pictures["checks"] = pic; for (auto& k : c->clips) c->lines.push_back(wide(k.name)); return c; };
+        a.open(3); if (!a.content || a.content->clips.size() != 2) return 22; a.draw(); a.startClip(1); a.run = false; a.frame = 7; a.camera.turn = 1.1f; shoot("n-animation.png"); a.frame = 22; shoot("o-animation later.png"); a.key(VK_SPACE); if (!a.run) return 23; a.camera = {}; a.reader = old; }
     a.go(App::Page::files); a.open(2); if (safeName("..\\..\\x/y") != ".._.._x_y" || safeName("..") != "_" || safeName("nul") != "_nul") return 5; if (a.shown.size() != 400) return 3; a.type(L'9'); bool less = a.shown.size() < 400 && !a.shown.empty(); a.type(8); return less && a.shown.size() == 400 ? 0 : 4;
 }
 

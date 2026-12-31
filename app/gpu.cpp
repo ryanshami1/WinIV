@@ -14,7 +14,14 @@ static const char* shader = R"(
 cbuffer Knobs : register(b0) { row_major float4x4 all; float4 eye; float4 kind; };
 Texture2D tex : register(t0); SamplerState smp : register(s0);
 struct V { float4 at : SV_Position; float3 n : NORMAL; float2 uv : TEXCOORD0; float3 to : TEXCOORD1; };
-V vs(float3 p : POSITION, float3 n : NORMAL, float2 uv : TEXCOORD) { V o; o.at = mul(float4(p, 1), all); o.n = n; o.uv = uv; o.to = eye.xyz - p; return o; }
+cbuffer Joints : register(b1) { float4 bone[768]; };
+V vs(float3 p : POSITION, float3 n : NORMAL, float2 uv : TEXCOORD, float4 w : BLENDWEIGHT, uint4 b : BLENDINDICES) {
+    V o; if (kind.y > 0) {
+        if (kind.y > 1) { w = float4(1, 0, 0, 0); b = uint4(uint(kind.z), 0, 0, 0); } else { float s = dot(w, 1); w = s > 0 ? w / s : float4(1, 0, 0, 0); }
+        float4 r0 = 0, r1 = 0, r2 = 0; for (int k = 0; k < 4; k++) { uint i = b[k] * 3; r0 += bone[i] * w[k]; r1 += bone[i + 1] * w[k]; r2 += bone[i + 2] * w[k]; }
+        float4 q = float4(p, 1); p = float3(dot(r0, q), dot(r1, q), dot(r2, q)); n = float3(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n));
+    }
+    o.at = mul(float4(p, 1), all); o.n = n; o.uv = uv; o.to = eye.xyz - p; return o; }
 float4 ps(V i) : SV_Target {
     float4 c = tex.Sample(smp, i.uv); if (kind.x == 3) clip(c.a - 0.4);
     float3 n = i.n * rsqrt(max(dot(i.n, i.n), 1e-8)), to = normalize(i.to); if (dot(n, to) < 0) n = -n;
@@ -32,9 +39,9 @@ Gpu::Gpu(bool software) {
     ok(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(write.GetAddressOf())), "Starting DirectWrite"); ok(dc->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1), &brush), "Making a brush");
     auto build = [](const char* entry, const char* model) { ComPtr<ID3DBlob> b, e; if (FAILED(D3DCompile(shader, strlen(shader), nullptr, nullptr, nullptr, entry, model, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &b, &e))) throw iv::Problem(e ? static_cast<const char*>(e->GetBufferPointer()) : "The shader couldn't be built."); return b; };
     auto v = build("vs", "vs_4_0"), p = build("ps", "ps_4_0"); ok(dev->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, &vs), "Making a shader"); ok(dev->CreatePixelShader(p->GetBufferPointer(), p->GetBufferSize(), nullptr, &ps), "Making a shader");
-    static_assert(sizeof(iv::Vertex) == 44); D3D11_INPUT_ELEMENT_DESC e[] = {{"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0}};
-    ok(dev->CreateInputLayout(e, 3, v->GetBufferPointer(), v->GetBufferSize(), &layout), "Describing the corners");
-    CD3D11_BUFFER_DESC k(96, D3D11_BIND_CONSTANT_BUFFER); ok(dev->CreateBuffer(&k, nullptr, &knobs), "Making a buffer");
+    static_assert(sizeof(iv::Vertex) == 44); D3D11_INPUT_ELEMENT_DESC e[] = {{"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"BLENDWEIGHT", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 36, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"BLENDINDICES", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 40, D3D11_INPUT_PER_VERTEX_DATA, 0}};
+    ok(dev->CreateInputLayout(e, 5, v->GetBufferPointer(), v->GetBufferSize(), &layout), "Describing the corners");
+    CD3D11_BUFFER_DESC k(96, D3D11_BIND_CONSTANT_BUFFER); ok(dev->CreateBuffer(&k, nullptr, &knobs), "Making a buffer"); CD3D11_BUFFER_DESC j(768 * 16, D3D11_BIND_CONSTANT_BUFFER); ok(dev->CreateBuffer(&j, nullptr, &joints), "Making a buffer");
     CD3D11_SAMPLER_DESC s(D3D11_DEFAULT); s.Filter = D3D11_FILTER_ANISOTROPIC; s.MaxAnisotropy = 8; s.AddressU = s.AddressV = D3D11_TEXTURE_ADDRESS_WRAP; ok(dev->CreateSamplerState(&s, &sampler), "Making a sampler");
     CD3D11_RASTERIZER_DESC r(D3D11_DEFAULT); r.CullMode = D3D11_CULL_NONE; r.MultisampleEnable = TRUE; ok(dev->CreateRasterizerState(&r, &both), "Setting up drawing");
     CD3D11_BLEND_DESC b(D3D11_DEFAULT); auto& t = b.RenderTarget[0]; t.BlendEnable = TRUE; t.SrcBlend = t.SrcBlendAlpha = D3D11_BLEND_ONE; t.DestBlend = t.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA; ok(dev->CreateBlendState(&b, &mix), "Setting up drawing");
@@ -101,7 +108,7 @@ void Gpu::upload(const Scene& s) {
         ComPtr<ID3D11Texture2D> t; ok(dev->CreateTexture2D(&d, nullptr, &t), "Making a texture"); ctx->UpdateSubresource(t.Get(), 0, nullptr, p.rgba.data(), UINT(p.width) * 4, 0); ok(dev->CreateShaderResourceView(t.Get(), nullptr, &made[n]), "Making a texture"); ctx->GenerateMips(made[n].Get());
     }
     for (size_t k = 0; k < s.model.meshes.size(); k++) {
-        auto& m = s.model.meshes[k]; if (m.vertices.empty() || m.indices.empty()) continue; Part p; p.mesh = k; p.count = UINT(m.indices.size()); p.bucket = m.material.bucket; CD3D11_BUFFER_DESC a(UINT(m.vertices.size() * sizeof(iv::Vertex)), D3D11_BIND_VERTEX_BUFFER, D3D11_USAGE_IMMUTABLE), b(UINT(m.indices.size() * 2), D3D11_BIND_INDEX_BUFFER, D3D11_USAGE_IMMUTABLE);
+        auto& m = s.model.meshes[k]; if (m.vertices.empty() || m.indices.empty()) continue; Part p; p.mesh = k; p.count = UINT(m.indices.size()); p.bucket = m.material.bucket; p.skinned = m.skinned; p.bone = m.bone; CD3D11_BUFFER_DESC a(UINT(m.vertices.size() * sizeof(iv::Vertex)), D3D11_BIND_VERTEX_BUFFER, D3D11_USAGE_IMMUTABLE), b(UINT(m.indices.size() * 2), D3D11_BIND_INDEX_BUFFER, D3D11_USAGE_IMMUTABLE);
         D3D11_SUBRESOURCE_DATA x{m.vertices.data(), 0, 0}, y{m.indices.data(), 0, 0}; ok(dev->CreateBuffer(&a, &x, &p.v), "Loading the model"); ok(dev->CreateBuffer(&b, &y, &p.i), "Loading the model");
         if (auto t = m.material.textures.find(iv::Material::diffuse); t != m.material.textures.end()) if (auto g = made.find(t->second); g != made.end()) p.tex = g->second; parts.push_back(std::move(p));
     }
@@ -121,8 +128,9 @@ void Gpu::scene(const Scene& s, Box b, const Camera& c) {
     float aspect = b.w / b.h; iv::Sight v(s.model.low, s.model.high, c, aspect); XMVECTOR mid = XMVectorSet(v.mid.x, v.mid.y, v.mid.z, 1), eye = XMVectorSet(v.eye.x, v.eye.y, v.eye.z, 1); float r = v.radius, reach = v.reach, fov = 2 * std::atan(v.half);
     struct { XMFLOAT4X4 all; XMFLOAT4 eye, kind; } k{}; XMStoreFloat4x4(&k.all, XMMatrixMultiply(XMMatrixLookAtRH(eye, mid, XMVectorSet(0, 0, 1, 0)), XMMatrixPerspectiveFovRH(fov, aspect, std::max(r * 0.005f, reach - r * 1.5f), reach + r * 1.5f))); XMStoreFloat4(&k.eye, eye);
     float back4[4] = {0.115f, 0.115f, 0.13f, 1}; ctx->ClearRenderTargetView(rtv.Get(), back4); ctx->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, 1, 0); ctx->OMSetRenderTargets(1, rtv.GetAddressOf(), dsv.Get()); D3D11_VIEWPORT vp{0, 0, float(rw), float(rh), 0, 1}; ctx->RSSetViewports(1, &vp); ctx->RSSetState(both.Get());
-    ctx->IASetInputLayout(layout.Get()); ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); ctx->VSSetShader(vs.Get(), nullptr, 0); ctx->PSSetShader(ps.Get(), nullptr, 0); ctx->VSSetConstantBuffers(0, 1, knobs.GetAddressOf()); ctx->PSSetConstantBuffers(0, 1, knobs.GetAddressOf()); ctx->PSSetSamplers(0, 1, sampler.GetAddressOf());
-    for (auto& p : parts) { if (p.mesh < s.first || p.mesh - s.first >= s.count) continue; bool glass = p.bucket == 1 || p.bucket == 2; k.kind.x = float(p.bucket); ctx->UpdateSubresource(knobs.Get(), 0, nullptr, &k, 0, 0); ctx->OMSetBlendState(glass ? mix.Get() : nullptr, nullptr, 0xFFFFFFFF); ctx->OMSetDepthStencilState(glass ? look.Get() : nullptr, 0);
+    ctx->IASetInputLayout(layout.Get()); ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); ctx->VSSetShader(vs.Get(), nullptr, 0); ctx->PSSetShader(ps.Get(), nullptr, 0); ctx->VSSetConstantBuffers(0, 1, knobs.GetAddressOf()); ctx->VSSetConstantBuffers(1, 1, joints.GetAddressOf()); ctx->PSSetConstantBuffers(0, 1, knobs.GetAddressOf());
+    if (!s.pose.empty()) { std::vector<iv::Matrix> l(256); for (size_t i = 0; i < std::min(l.size(), s.pose.size()); i++) { l[i] = s.pose[i]; l[i].m[0][3] += s.shift.x; l[i].m[1][3] += s.shift.y; l[i].m[2][3] += s.shift.z; } static_assert(sizeof(iv::Matrix) == 48); ctx->UpdateSubresource(joints.Get(), 0, nullptr, l.data(), 0, 0); } ctx->PSSetSamplers(0, 1, sampler.GetAddressOf());
+    for (auto& p : parts) { if (p.mesh < s.first || p.mesh - s.first >= s.count) continue; bool glass = p.bucket == 1 || p.bucket == 2; k.kind.x = float(p.bucket); k.kind.y = s.pose.empty() ? 0.f : p.skinned ? 1.f : 2.f; k.kind.z = float(std::clamp(p.bone, 0, 255)); ctx->UpdateSubresource(knobs.Get(), 0, nullptr, &k, 0, 0); ctx->OMSetBlendState(glass ? mix.Get() : nullptr, nullptr, 0xFFFFFFFF); ctx->OMSetDepthStencilState(glass ? look.Get() : nullptr, 0);
         UINT stride = sizeof(iv::Vertex), zero = 0; ctx->IASetVertexBuffers(0, 1, p.v.GetAddressOf(), &stride, &zero); ctx->IASetIndexBuffer(p.i.Get(), DXGI_FORMAT_R16_UINT, 0); ctx->PSSetShaderResources(0, 1, p.tex ? p.tex.GetAddressOf() : white.GetAddressOf()); ctx->DrawIndexed(p.count, 0, 0); }
     ctx->OMSetRenderTargets(0, nullptr, nullptr); D3D11_TEXTURE2D_DESC md; many->GetDesc(&md); if (md.SampleDesc.Count > 1) ctx->ResolveSubresource(one.Get(), 0, many.Get(), 0, DXGI_FORMAT_B8G8R8A8_UNORM); else ctx->CopyResource(one.Get(), many.Get());
     dc->DrawBitmap(oneBitmap.Get(), b.rect(), fade, D2D1_INTERPOLATION_MODE_LINEAR);
