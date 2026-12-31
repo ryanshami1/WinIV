@@ -7,10 +7,13 @@ namespace iv {
 struct Photo { int width = 0, height = 0; Data rgba; Photo() = default; Photo(int w, int h) : width(w), height(h), rgba(size_t(w) * size_t(h) * 4) {} explicit Photo(const Texture& t) : width(t.width), height(t.height), rgba(t.pixels()) {} bool empty() const { return rgba.empty(); } };
 struct Shade { float r = 0, g = 0, b = 0, a = 1; }; struct Frame { double x = 0, y = 0, w = 0, h = 0; bool has(double a, double b) const { return a >= x && b >= y && a < x + w && b < y + h; } };
 
+/// Draws a filled rectangle, or a picture or a part of one, no further than `clip`.
+void paint(Photo& p, const Frame& r, Shade c, const Frame& clip); void paint(Photo& p, const Photo& s, const Frame& from, const Frame& r, const Frame& clip);
+
 /// The letters the game writes with. They are one big picture, and a list says how wide each of them is.
 class Letters {
 public:
-    Letters() = default; explicit Letters(const Library& lib); bool ready() const { return cells.size() > 60; } /* how wide a line is, with letters of this size */ double wide(const std::string& s, double em) const; std::vector<std::string> wrap(const std::string& s, double room, double em) const;
+    Letters() = default; explicit Letters(const Library& lib); bool ready() const { return cells.size() > 60; } /* how far the letters stand above the bottom of their line, in parts of their size */ double rise = 0.787; /* how wide a line is, with letters of this size */ double wide(const std::string& s, double em) const; std::vector<std::string> wrap(const std::string& s, double room, double em) const;
     /// `tall` is the height of a letter's box, which starts at `y`.
     void write(Photo& p, const std::string& s, double x, double y, double em, double tall, Shade c, const Frame& clip) const;
 private:

@@ -19,6 +19,7 @@ jobs:
           $p = Start-Process build/Release/WinIV.exe -ArgumentList "--shots","shots" -PassThru -Wait
           Get-ChildItem shots
           if (Test-Path shots/problem.txt) { Get-Content shots/problem.txt }
+          if ($p.ExitCode) { Write-Output "error: the pages stopped with $($p.ExitCode)" }
           exit $p.ExitCode
       # The real window, opened the usual way. Without a game it asks for the folder.
       - shell: pwsh

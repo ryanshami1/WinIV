@@ -21,6 +21,8 @@ static void draw(Photo& p, const Photo& s, const Frame& from, const Frame& r, co
 }
 static void draw(Photo& p, const Photo& s, const Frame& r, const Frame& clip, const Shade* tint = nullptr) { draw(p, s, {0, 0, double(s.width), double(s.height)}, r, clip, tint); }
 
+void paint(Photo& p, const Frame& r, Shade c, const Frame& clip) { fill(p, r, c, clip); } void paint(Photo& p, const Photo& s, const Frame& from, const Frame& r, const Frame& clip) { draw(p, s, from, r, clip, nullptr); }
+
 // Letters ------------------------------------------------------------------------------
 static std::vector<uint32_t> signs(const std::string& s) { std::vector<uint32_t> o; for (size_t i = 0; i < s.size();) { uint8_t c = uint8_t(s[i]); int n = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4; uint32_t v = n == 1 ? c : c & (0xFF >> (n + 1)); for (int k = 1; k < n && i + size_t(k) < s.size(); k++) v = v << 6 | (uint8_t(s[i + size_t(k)]) & 63); o.push_back(v); i += size_t(n); } return o; }
 Letters::Letters(const Library& lib) {
@@ -29,6 +31,7 @@ Letters::Letters(const Library& lib) {
     auto &map = part["MAP"], &prop = part["PROP"], &main = part["MAINFONT"], &common = part["COMMON_FONT"]; if (map.size() < 208 || prop.size() < 208 || main.size() != 2 || common.size() != 2) return;
     static const uint32_t west[32] = {0x20AC, 0, 0x201A, 0x192, 0x201E, 0x2026, 0x2020, 0x2021, 0x2C6, 0x2030, 0x160, 0x2039, 0x152, 0, 0x17D, 0, 0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x2DC, 0x2122, 0x161, 0x203A, 0x153, 0, 0x17E, 0x178};
     auto take = [&](int a, int b) { for (int i = std::max(0, a); i < b && i < 208 && i / 16 * 80 < 1024; i++) if (int raw = map[size_t(i)]; raw > 32 && raw < 255) if (uint32_t u = raw >= 128 && raw < 160 ? west[raw - 128] : uint32_t(raw)) cells.emplace(u, Cell{i, (32 - prop[size_t(i)]) / 32.}); }; take(main[0], main[1]); take(common[0], common[1]); cells[' '] = cells[160] = {-1, 0.25};
+    if (auto h = cells.find('H'); h != cells.end() && h->second.at >= 0) { int k = sheet.width / 16, foot = 0; double tall = 80 * sheet.width / 1024.; for (int y = 0; y < int(tall); y++) for (int x = 0; x < k; x++) { size_t at = (size_t(h->second.at / 16 * tall + y) * size_t(sheet.width) + size_t(h->second.at % 16 * k + x)) * 4 + 3; if (at < sheet.rgba.size() && sheet.rgba[at] > 127) foot = y + 1; } if (foot) rise = foot / tall * 1.0493; }
 }
 double Letters::wide(const std::string& s, double em) const { double o = 0; for (auto c : signs(s)) { auto i = cells.find(c); o += (i == cells.end() ? 26 / 32. : i->second.wide) * em; } return o; }
 std::vector<std::string> Letters::wrap(const std::string& s, double room, double em) const { std::vector<std::string> o; size_t p = 0; while (p <= s.size()) { size_t q = std::min(s.find('\n', p), s.size()); std::string l; for (size_t i = p; i < q;) { if (s[i] == ' ') { i++; continue; } size_t e = i; while (e < q && s[e] != ' ') e++; auto w = s.substr(i, e - i), n = l.empty() ? w : l + " " + w; if (!l.empty() && wide(n, em) > room) { o.push_back(l); l = w; } else l = n; i = e; } o.push_back(l); p = q + 1; } return o; }
