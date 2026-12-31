@@ -1,4 +1,6 @@
+#include "json.h"
 #include "roads.h"
+#include "town.h"
 #include <chrono>
 #include <algorithm>
 #include <cmath>
@@ -43,7 +45,7 @@ static std::string clean(const std::string& s) { std::string o; for (size_t i = 
 static Sound mixed(const SceneInfo& s, double length) {
     Sound o; for (auto& p : s.sound) { auto t = openTrack(p.file->load(), stem(p.file->name)); if (!t || t->samples.empty()) continue; if (!o.rate) { o.rate = t->rate; o.samples.resize((size_t(length * o.rate) + 1) * 2); } auto from = size_t(p.from * t->rate) * 2, at = size_t(p.at * o.rate) * 2; if (from >= t->samples.size() || at >= o.samples.size()) continue; size_t n = std::min({size_t(std::min(p.length, 1e5) * o.rate) * 2, o.samples.size() - at, t->samples.size() - from}); std::copy_n(t->samples.begin() + ptrdiff_t(from), n, o.samples.begin() + ptrdiff_t(at)); } return o;
 }
-Cutscene::Cutscene(Depot& d, const SceneInfo& i, const std::atomic<bool>* stop, const std::function<void(const std::string&)>& told) : info(i), depot(d) {
+Cutscene::Cutscene(Depot& d, const SceneInfo& i, const std::atomic<bool>* stop, const std::function<void(const std::string&)>& told, Parts who) : info(i), parts(std::move(who)), depot(d) {
     cycle = d.cycle(info.episode); sea = d.sea;
     auto& c = info.cut; auto say = [&](const char* s) { if (told) told(s); }; auto off = [&] { return stop && *stop; }; say("the animation"); clips.resize(c.sections.size()); auto cuts = lower(info.episode + "pc/anim/cuts.img"); std::map<std::string, const Item*> wads; for (auto& a : d.lib.archives) if (lower(a.id) == cuts) for (size_t k = a.first; k < a.first + a.count; k++) wads[lower(d.lib.items[k].name)] = &d.lib.items[k];
     together(c.sections.size(), [&](size_t k) { if (off()) return; auto w = wads.find(lower(c.sections[k].anim) + ".wad"); if (w != wads.end()) try { for (auto& x : Clip::open(w->second->load())) { auto n = lower(x.name); clips[k].insert_or_assign(n, std::move(x)); } } catch (const Problem&) {} });
@@ -55,21 +57,47 @@ std::pair<size_t, float> Cutscene::section(double t) const { size_t i = 0; auto&
 /// Blending across a cut between shots would smear everything for one frame, so the last frame is held instead.
 float Cutscene::frame(float f, const Clip* c) const { if (!c) return f; int i = int(f); auto a = c->raw(i, track::camPosition), b = c->raw(i + 1, track::camPosition); if (!a || !b) return f; bool jump = length(Vec3{a->x - b->x, a->y - b->y, a->z - b->z}) > 0.35f; if (auto p = c->raw(i, track::camRotation), q = c->raw(i + 1, track::camRotation); p && q && std::abs(dot(*p, *q)) < 0.996f) jump = true; if (auto p = c->raw(i, track::fov), q = c->raw(i + 1, track::fov); p && q && std::abs(p->x - q->x) > 3) jump = true; return jump ? std::floor(f) : f; }
 std::optional<View> Cutscene::camera(double t) const { auto [i, g] = section(t); auto& s = info.cut.sections[i]; auto c = clip(i, s.camera); if (!c) return {}; float f = frame(g, c); auto p = c->vector(f, track::camPosition); auto q = c->rotation(f, track::camRotation); if (!p || !q) return {}; auto v = c->vector(f, track::fov); return View{s.offset + *p, *q, v ? v->x : 45}; }
+// Other faces --------------------------------------------------------------------------
+static int boneOf(const Skeleton& s, const char* n) { for (size_t i = 0; i < s.bones.size(); i++) if (s.bones[i].name == n) return int(i); return -1; }
+static int headOf(const Skeleton& s) { return boneOf(s, "Char_Head"); }
+/// A body that moves the way another one was meant to. The back of people made for cutscenes hangs from their hips, and everyone else's from the ground they stand on, so the same animation would fold one of them in half.
+static std::vector<Matrix> posed(const Thing& t, const Thing* usual, const std::vector<const Clip*>& l, float f) {
+    auto& s = t.bones; auto g = s.pose(l, f); if (!usual) return g; auto& u = usual->bones; int a = boneOf(s, "Char_Spine"), b = boneOf(u, "Char_Spine"); if (a < 1 || b < 1) return g; if (s.bones[size_t(s.bones[size_t(a)].parent)].name == u.bones[size_t(u.bones[size_t(b)].parent)].name) return g;
+    auto move = u.pose(l, f)[size_t(b)] * undo(g[size_t(a)]); std::vector<char> in(g.size()); for (size_t i = size_t(a); i < g.size(); i++) { int p = s.bones[i].parent; if (int(i) != a && (p < a || !in[size_t(p)])) continue; in[i] = 1; g[i] = move * g[i]; } return g;
+}
 /// A mod can give the player another body. The face's animation says where each piece of the usual face goes, so on another face the eyes and lips would end up beside where they belong.
-static int headOf(const Skeleton& s) { for (size_t i = 0; i < s.bones.size(); i++) if (s.bones[i].name == "Char_Head") return int(i); return -1; }
-std::vector<Vec3> faceShift(const Clip& c, const Skeleton& s) {
-    int h = headOf(s); std::vector<Vec3> o(s.bones.size()); std::vector<float> far; if (h < 0) return {}; auto mid = [](std::vector<float>& v) { auto m = v.begin() + ptrdiff_t(v.size() / 2); std::nth_element(v.begin(), m, v.end()); return *m; };
-    for (size_t i = 0; i < s.bones.size(); i++) { auto& b = s.bones[i]; if (b.parent != h) continue; std::vector<float> x, y, z; for (int k = 0; k < c.frames; k += std::max(1, c.frames / 30)) if (auto p = c.vector(float(k), track::position, b.id)) { x.push_back(p->x); y.push_back(p->y); z.push_back(p->z); } if (x.empty()) continue; o[i] = b.at - Vec3{mid(x), mid(y), mid(z)}; far.push_back(length(o[i])); }
+Fits faceShift(const Clip& c, const Skeleton& s) {
+    int h = headOf(s); Fits o(s.bones.size()); std::vector<float> far; if (h < 0) return {}; auto mid = [](std::vector<float>& v) { auto m = v.begin() + ptrdiff_t(v.size() / 2); std::nth_element(v.begin(), m, v.end()); return *m; };
+    for (size_t i = 0; i < s.bones.size(); i++) { auto& b = s.bones[i]; if (b.parent != h) continue; std::vector<float> x, y, z; for (int k = 0; k < c.frames; k += std::max(1, c.frames / 30)) if (auto p = c.vector(float(k), track::position, b.id)) { x.push_back(p->x); y.push_back(p->y); z.push_back(p->z); } if (x.empty()) continue; o[i].by = b.at - Vec3{mid(x), mid(y), mid(z)}; far.push_back(length(o[i].by)); }
     if (far.size() < 6 || mid(far) < 0.0055f) return {}; return o; // its own face is never more than 4 millimetres off
 }
-static void settle(const Skeleton& s, std::vector<Matrix>& g, const std::vector<Vec3>& fit) { int h = headOf(s); if (h < 0) return; std::vector<Vec3> by(g.size()); for (size_t i = size_t(h) + 1; i < g.size(); i++) { int p = s.bones[i].parent; by[i] = p == h ? g[size_t(h)].turn(fit[i]) : p > h ? by[size_t(p)] : Vec3{}; g[i].m[0][3] += by[i].x; g[i].m[1][3] += by[i].y; g[i].m[2][3] += by[i].z; } }
-const std::vector<Vec3>& Cutscene::fitting(const Clip& f, const Thing& t) const { std::lock_guard g(fitLock); auto k = std::pair(&f, &t); auto i = fits.find(k); if (i == fits.end()) i = fits.emplace(k, faceShift(f, t.bones)).first; return i->second; }
+/// When both faces are known, each piece makes the same move away from where it rests.
+Fits faceShift(const Clip& c, const Skeleton& from, const Skeleton& to) {
+    int h = headOf(to), g = headOf(from); if (h < 0 || g < 0) return {}; if (!faceShift(c, from).empty()) return faceShift(c, to); Fits o(to.bones.size()); auto under = [](const Skeleton& s, size_t i, int h) { for (int p = s.bones[i].parent; p >= h; p = s.bones[size_t(p)].parent) if (p == h) return true; return false; };
+    for (size_t i = size_t(h) + 1; i < to.bones.size(); i++) if (under(to, i, h)) for (size_t k = size_t(g) + 1; k < from.bones.size(); k++) if (auto &a = from.bones[k], &b = to.bones[i]; a.id == b.id && under(from, k, g)) { if (c.vector(0, track::position, b.id)) o[i].by = b.at - a.at; if (c.rotation(0, track::rotation, b.id)) o[i].turn = back(a.turn) * b.turn; break; } return o;
+}
+static void settle(const Skeleton& s, std::vector<Matrix>& g, const Fits& fit) {
+    int h = headOf(s); if (h < 0) return; auto was = g; std::vector<char> in(g.size()); for (size_t i = size_t(h) + 1; i < g.size(); i++) { int p = s.bones[i].parent; if (p != h && (p < h || !in[size_t(p)])) continue; in[i] = 1; g[i] = g[size_t(p)] * (place(fit[i].by, {}) * (undo(was[size_t(p)]) * was[i])) * place({}, fit[i].turn); }
+}
+const Fits& Cutscene::fitting(const Clip& f, const Thing& t, const Thing* usual) const { std::lock_guard g(fitLock); auto k = std::tuple(&f, &t, usual); auto i = fits.find(k); if (i == fits.end()) i = fits.emplace(k, usual ? faceShift(f, usual->bones, t.bones) : faceShift(f, t.bones)).first; return i->second; }
+std::shared_ptr<const Thing> Cutscene::body(const CutSection& s, const CutModel& m, std::shared_ptr<const Thing>* usual) const {
+    auto pick = [&](auto& map) { auto k = map.find(m.id); return k == map.end() ? std::decay_t<decltype(map.begin()->second)>{} : k->second; }; auto t = depot.get(m.model, info.episode, pick(s.wear), pick(s.paint), pick(s.worn)); if (auto p = parts.find(lower(m.model)); p != parts.end()) if (auto o = depot.get(p->second.model, p->second.episode); !o->empty() && !o->bones.bones.empty()) { if (usual) *usual = t; return o; } return t;
+}
+static bool isPerson(const Depot& d, const std::string& m, const std::string& e) { return m == "player" || d.find(m + ".wdd", e); }
+std::vector<std::string> peopleIn(const Depot& d, const SceneInfo& s) { std::vector<std::string> o; for (auto& c : s.cut.sections) for (auto& m : c.models) if (auto n = lower(m.model); isPerson(d, n, s.episode) && std::find(o.begin(), o.end(), n) == o.end()) o.push_back(n); return o; }
+std::vector<Player> players(const Depot& d) {
+    std::vector<Player> o, street; std::set<std::string> seen; for (std::string e : {"", "TLAD/", "TBoGT/"}) if (std::any_of(d.lib.items.begin(), d.lib.items.end(), [&](auto& i) { return lower(i.archive) == lower(e + "pc/models/cdimages/playerped.rpf"); })) o.push_back({e.empty() ? "niko" : e == "TLAD/" ? "johnny" : "luis", "player", {"player", e}, true}); size_t first = o.size();
+    for (std::string e : {"", "TLAD/", "TBoGT/"}) for (bool cut : {true, false}) { auto from = lower(e + (cut ? "pc/anim/cutsprops.img" : "pc/models/cdimages/componentpeds.img")); for (auto& i : d.lib.items) if (lower(i.archive) == from) { auto n = lower(i.name); if (extension(n) != "wdd") continue; n = stem(n); if ((n.size() > 2 && !n.compare(n.size() - 2, 2, "_p")) || !d.find(n + ".wft", e) || !seen.insert(n).second) continue; (cut ? o : street).push_back({personName(n), n + (e.empty() ? "" : e == "TLAD/" ? "   lost and damned" : "   gay tony"), {n, e}, cut}); } }
+    auto order = [](const Player& a, const Player& b) { return a.title < b.title; }; std::stable_sort(o.begin() + ptrdiff_t(first), o.end(), order); std::stable_sort(street.begin(), street.end(), order); for (auto& p : street) o.push_back(std::move(p)); return o;
+}
+std::string writeParts(const std::map<std::string, Parts>& all) { auto j = Json::object(); for (auto& [s, p] : all) if (!p.empty()) { auto k = Json::object(); for (auto& [m, a] : p) k.put(m, a.episode + a.model); j.put(s, std::move(k)); } return j.write(); }
+std::map<std::string, Parts> readParts(const std::string& t) { std::map<std::string, Parts> o; if (auto j = Json::read(t)) for (auto& [s, p] : j->map) for (auto& [m, a] : p.map) { auto v = a.text(); auto e = episodeOf(v); if (v.size() > e.size()) o[s][lower(m)] = {v.substr(e.size()), e}; } return o; }
 std::vector<Showing> Cutscene::cast(double t) const {
     auto [i, g] = section(t); auto& s = info.cut.sections[i]; float f = frame(g, clip(i, s.camera)); std::vector<Showing> o;
     for (auto& m : s.models) {
-        auto c = clip(i, m.anim); if (!c) continue; auto pick = [&](auto& map) { auto k = map.find(m.id); return k == map.end() ? std::decay_t<decltype(map.begin()->second)>{} : k->second; }; auto thing = depot.get(m.model, info.episode, pick(s.wear), pick(s.paint), pick(s.worn)); if (thing->empty()) continue;
-        Matrix w = place(s.offset, {}); if (auto p = c->vector(f, track::moverPosition)) w = w * place(*p, c->rotation(f, track::moverRotation).value_or(Quat{})); Showing x{thing, {}, {}}; auto& b = thing->bones; if (b.bones.empty()) { w = w * place(c->vector(f, track::position).value_or(Vec3{}), c->rotation(f, track::rotation).value_or(Quat{})); x.skin = {w}; x.at = spot(w); o.push_back(std::move(x)); continue; }
-        std::vector<const Clip*> l{c}; auto face = clip(i, m.face); if (face) l.push_back(face); auto pose = b.pose(l, f); if (face && lower(m.model) == "player") if (auto& fit = fitting(*face, *thing); !fit.empty()) settle(b, pose, fit); x.at = spot(w * pose[0]); x.skin = b.skin(pose); for (auto& k : x.skin) k = w * k; for (int id : pick(s.lostBones)) for (size_t k = 0; k < b.bones.size(); k++) if (b.bones[k].id == id) { x.skin[k] = {}; for (auto& r : x.skin[k].m) for (float& v : r) v = 0; break; } o.push_back(std::move(x));
+        auto c = clip(i, m.anim); if (!c) continue; auto pick = [&](auto& map) { auto k = map.find(m.id); return k == map.end() ? std::decay_t<decltype(map.begin()->second)>{} : k->second; }; std::shared_ptr<const Thing> usual; auto thing = body(s, m, &usual); if (thing->empty()) continue;
+        Matrix w = place(s.offset, {}); if (auto p = c->vector(f, track::moverPosition)) w = w * place(*p, c->rotation(f, track::moverRotation).value_or(Quat{})); Showing x{thing, {}, {}, lower(m.model)}; auto& b = thing->bones; if (b.bones.empty()) { w = w * place(c->vector(f, track::position).value_or(Vec3{}), c->rotation(f, track::rotation).value_or(Quat{})); x.skin = {w}; x.at = spot(w); o.push_back(std::move(x)); continue; }
+        std::vector<const Clip*> l{c}; auto face = clip(i, m.face); if (face) l.push_back(face); auto pose = posed(*thing, usual.get(), l, f); if (face && (usual || lower(m.model) == "player")) if (auto& fit = fitting(*face, *thing, usual.get()); !fit.empty()) settle(b, pose, fit); x.at = spot(w * pose[0]); x.skin = b.skin(pose); for (auto& k : x.skin) k = w * k; for (int id : pick(s.lostBones)) for (size_t k = 0; k < b.bones.size(); k++) if (b.bones[k].id == id) { x.skin[k] = {}; for (auto& r : x.skin[k].m) for (float& v : r) v = 0; break; } o.push_back(std::move(x));
     } return o;
 }
 std::vector<SceneLight> Cutscene::lights(double t) const {
@@ -81,8 +109,8 @@ const LampGrid* Cutscene::lamps(double t) const { if (!surrounded) return nullpt
 /// Where an effect sits: on a bone of someone in the scene, or in the scene itself.
 std::optional<Matrix> Cutscene::holder(const CutEffect& e, size_t i, float f) const {
     auto& s = info.cut.sections[i]; Matrix own = place(e.at, around({0, 0, 1}, e.turn.z) * around({0, 1, 0}, e.turn.y) * around({1, 0, 0}, e.turn.x)), w = place(s.offset, {}); auto m = std::find_if(s.models.begin(), s.models.end(), [&](auto& x) { return x.id == e.model; }); const Clip* c = m == s.models.end() ? nullptr : clip(i, m->anim); if (!c) { if (e.model < 0) return w * own; return {}; }
-    auto pick = [&](auto& map) { auto k = map.find(m->id); return k == map.end() ? std::decay_t<decltype(map.begin()->second)>{} : k->second; }; auto thing = depot.get(m->model, info.episode, pick(s.wear), pick(s.paint), pick(s.worn)); if (auto p = c->vector(f, track::moverPosition)) w = w * place(*p, c->rotation(f, track::moverRotation).value_or(Quat{})); auto& b = thing->bones; if (b.bones.empty()) return w * place(c->vector(f, track::position).value_or(Vec3{}), c->rotation(f, track::rotation).value_or(Quat{})) * own;
-    size_t n = 0; for (size_t k = 0; k < b.bones.size(); k++) if (b.bones[k].id == e.bone) { n = k; break; } return w * b.pose({c}, f)[n] * own;
+    std::shared_ptr<const Thing> usual; auto thing = body(s, *m, &usual); if (auto p = c->vector(f, track::moverPosition)) w = w * place(*p, c->rotation(f, track::moverRotation).value_or(Quat{})); auto& b = thing->bones; if (b.bones.empty()) return w * place(c->vector(f, track::position).value_or(Vec3{}), c->rotation(f, track::rotation).value_or(Quat{})) * own;
+    size_t n = 0; for (size_t k = 0; k < b.bones.size(); k++) if (b.bones[k].id == e.bone) { n = k; break; } return w * posed(*thing, usual.get(), {c}, f)[n] * own;
 }
 /// Jumping to another moment works out how far each effect has got by then.
 Cloud Cutscene::effects(double t, const View& v, Weather weather, float) const {
