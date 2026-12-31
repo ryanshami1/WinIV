@@ -67,6 +67,7 @@ Town::Town(Depot& d, const std::string& e, Hooks h, uint32_t seed) : depot(d), e
     for (std::string n : {"TracksBronx", "TracksBronx2", "TracksQueens", "TracksQueens2"}) if (auto t = Rails::Track::read(d.loose("common/data/paths/" + n + ".dat"), true)) rails.tracks.push_back(*t); for (std::string n : {"CableCar_northern", "CableCar_southern"}) if (auto t = Rails::Track::read(d.loose("common/data/paths/" + n + ".dat"), false)) rails.tracks.push_back(*t); trains = rails.timetable();
     cycle = d.cycle(e); Play::sea = d.sea; if (auto l = farStreets(d.loose("pc/data/paths/distantlights.dat")); !l.empty()) distant = std::make_shared<const std::vector<Four>>(std::move(l)); for (int i = 0; i < 3; i++) crew.emplace_back([this] { hands(); }); for (auto& a : Act::all()) { clip(a.file, a.clip); clip(a.herFile, a.herClip); }
 }
+void Town::living(const std::string& light, const std::string& busy) { if (auto c = TimeCycle::read(light)) cycle = c; if (busy.empty()) return; Population p(busy, "", ""); p.people = std::move(people.people); p.cars = std::move(people.cars); people = std::move(p); mix = people.mix(where(), hour); lived = true; }
 Town::~Town() { stop = true; { std::lock_guard g(lock); jobs.clear(); } bell.notify_all(); for (auto& t : crew) t.join(); }
 
 // The camera -------------------------------------------------------------------------
@@ -86,11 +87,11 @@ std::optional<float> Town::water(Vec3 p) const { if (!Play::sea) return {}; auto
 
 // The city around the camera ---------------------------------------------------------
 void Town::stream() {
-    { std::lock_guard g(lock); if (!fresh.wrong.empty()) { trouble = fresh.wrong; fresh.wrong.clear(); } if (fresh.ready) { fresh.ready = false; loading = false; auto old = place; place = fresh.place; bool moved = fresh.floor != floor; floor = fresh.floor; parkedAt.reset(); loadedAt = fresh.at; if (moved) floorAt = fresh.at; fresh.place.reset(); fresh.floor.reset(); if (old && hooks.gone) hooks.gone(*old); old.reset();
+    { std::lock_guard g(lock); if (!fresh.wrong.empty()) { trouble = fresh.wrong; fresh.wrong.clear(); } if (fresh.ready) { fresh.ready = false; loading = false; auto old = place; place = fresh.place; bool moved = fresh.floor != floor; floor = fresh.floor; parkedAt.reset(); loadedAt = fresh.at; if (moved) floorAt = fresh.at; if (fresh.version != version) { loadedAt.reset(); floorAt.reset(); } else if (!holding) { ghost = false; if (settling) dropBrick(); } fresh.place.reset(); fresh.floor.reset(); if (old && hooks.gone) hooks.gone(*old); old.reset();
         // What was only in the old place can go.
         jobs.push_back([this] { if (hooks.tidy) hooks.tidy(); else depot.tidy(); }); busy++; bell.notify_one(); } }
     if (dropWanted && floor && apart(floor->middle, eye) < 60) { dropWanted = false; drop(); } if (loading || (loadedAt && apart(*loadedAt, eye) < 28)) return;
-    loading = true; Vec3 e = eye; auto old = floor; bool again = !floor || !floorAt || apart(*floorAt, e) > 60; { std::lock_guard g(lock); jobs.push_front([this, e, old, again] { try { auto p = std::make_shared<Place>(placeAround(depot, episode, {e}, 240, 2600, {}, &stop)); if (stop) return; auto f = again ? std::make_shared<const Ground>(p->things, e) : old; if (hooks.place) hooks.place(*p); std::lock_guard g2(lock); fresh.place = p; fresh.floor = f; fresh.at = e; fresh.ready = true; } catch (const std::exception& x) { std::lock_guard g2(lock); fresh.wrong = x.what(); fresh.place = std::make_shared<Place>(); fresh.floor = old; fresh.at = e; fresh.ready = true; } }); busy++; } bell.notify_one();
+    loading = true; Vec3 e = eye; auto old = floor; bool again = !floor || !floorAt || apart(*floorAt, e) > 60; { std::lock_guard g(lock); jobs.push_front([this, e, old, again, c = shown, v = version] { try { auto p = std::make_shared<Place>(placeAround(depot, episode, {e}, 240, 2600, {}, &stop, nullptr, c.get())); if (stop) return; auto f = again ? std::make_shared<const Ground>(p->things, e) : old; if (hooks.place) hooks.place(*p); std::lock_guard g2(lock); fresh.place = p; fresh.floor = f; fresh.at = e; fresh.version = v; fresh.ready = true; } catch (const std::exception& x) { std::lock_guard g2(lock); fresh.wrong = x.what(); fresh.place = std::make_shared<Place>(); fresh.floor = old; fresh.at = e; fresh.version = v; fresh.ready = true; } }); busy++; } bell.notify_one();
 }
 bool Town::settled() { std::lock_guard g(lock); return !loading && !busy && !fresh.ready && loadedAt && apart(*loadedAt, eye) < 28; }
 const std::vector<Standing>& Town::city(double) const { static const std::vector<Standing> none; return place ? place->things : none; }
@@ -185,7 +186,7 @@ void Town::stroll(Walker& w, float dt) {
 // Filling the streets ----------------------------------------------------------------
 bool Town::inView(Vec3 p) const { Vec3 d = p - eye; float l = length(d); return l < 1 || dot(d, iv::turn(view().turn, {0, 1, 0})) / l > 0.55f; }
 void Town::fill() {
-    if (!floor || apart(floor->middle, eye) >= 70 || eye.z >= 160) return; auto& r = streets; auto& g = *floor; bool first = !filled; filled = true; mix = people.mix(where(), hour); size_t nCars = size_t(std::clamp(int(float(mix.cars) * 4.2f), 10, 84)), nPeople = size_t(std::clamp(mix.people * 14 / 10, 3, 44));
+    if (!floor || apart(floor->middle, eye) >= 70 || eye.z >= 160) return; auto& r = streets; auto& g = *floor; bool first = !filled; filled = true; mix = people.mix(where(), hour); size_t nCars = size_t(std::clamp(int(float(mix.cars) * 4.2f), lived ? 0 : 10, 84)), nPeople = size_t(std::clamp(mix.people * 14 / 10, lived ? 0 : 3, 44));
     cars.erase(std::remove_if(cars.begin(), cars.end(), [&](auto& c) { float d = apart(c.at, eye); return d > 185 || c.done || (c.stood > 14 && (!inView(c.at) || d > 90)) || c.stood > 40; }), cars.end()); walkers.erase(std::remove_if(walkers.begin(), walkers.end(), [&](auto& w) { float d = apart(w.at, eye); return d > 125 || (std::abs(w.at.z - eye.z) > 60 && d > 90); }), walkers.end());
     auto open = [](const Roads& q, int n) { std::vector<int> o; auto& k = q.nodes[size_t(n)]; for (int l = k.first; l < k.first + k.count; l++) if (q.links[size_t(l)].out > 0) o.push_back(l); return o; };
     if (cars.size() < nCars) { std::vector<int> close; for (int n : r.around(eye, first ? 150 : 165)) if (!open(r, n).empty()) close.push_back(n);
@@ -266,7 +267,7 @@ void Town::seat(std::vector<Showing>& o, const Look& who, const Figure& car, con
     if (i->second.size() == g->thing->bones.bones.size()) show(o, *g, at * car.thing->bones.bind[size_t(s)], &i->second);
 }
 std::vector<Showing> Town::cast(double) const {
-    std::vector<Showing> o; auto good = [](const Figure* f) { return f && !f->thing->empty(); };
+    std::vector<Showing> o; auto good = [](const Figure* f) { return f && !f->thing->empty(); }; if (brick && ghost) { Figure f; f.thing = brickThing(brick->name); if (good(&f)) show(o, f, iv::place(brick->at, brick->turn)); }
     for (auto& c : cars) { float d = apart(c.at, eye); auto f = figure(c.look, d > 38); if (!good(f)) continue; auto w = placed(c, f->foot); auto p = d < 110 ? wheels(*f, c.spin, c.steer) : std::nullopt; show(o, *f, w, p ? &*p : nullptr); if (c.driver && d < (c.sort == Sort::bike ? 130 : 45)) seat(o, *c.driver, *f, w, c); }
     for (auto& c : boats) { float d = apart(c.at, eye); auto f = figure(c.look, d > 90); if (!good(f)) continue; auto w = placed(c, f->foot); show(o, *f, w); if (c.driver && d < 120) seat(o, *c.driver, *f, w, c); }
     static const Look wagon{'c', "subway_hi", "", {}, 0}, cabin{'c', "cablecar", "", {}, 0};

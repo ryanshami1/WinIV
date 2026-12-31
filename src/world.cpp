@@ -23,13 +23,13 @@ World::World(const Library& lib, const std::string& episode) {
     std::map<std::string, size_t> latest; for (size_t i = 0; i < wpls.size(); i++) latest[wpls[i]->file] = i; std::vector<std::string> streams; for (auto& [n, i] : files) if (ends(n, ".wpl")) streams.push_back(n); std::sort(streams.begin(), streams.end());
     for (auto i : ides) { auto d = i->load(); ide(std::string(d.begin(), d.end())); }
     for (size_t k = 0; k < wpls.size(); k++) {
-        if (latest[wpls[k]->file] != k) continue; auto head = wpls[k]->file.substr(0, wpls[k]->file.size() - 4) + "_str"; std::vector<Blob> blobs; blobs.emplace_back(wpls[k]->load()); for (auto& n : streams) if (begins(n, head)) blobs.emplace_back(files[n]->load());
+        if (latest[wpls[k]->file] != k) continue; auto head = wpls[k]->file.substr(0, wpls[k]->file.size() - 4) + "_str"; std::vector<Blob> blobs; std::vector<const iv::Item*> from{wpls[k]}; blobs.emplace_back(wpls[k]->load()); for (auto& n : streams) if (begins(n, head)) { blobs.emplace_back(files[n]->load()); from.push_back(files[n]); }
         // Stand-ins are always in the static file, which comes first. The streamed ones refer to them by number.
         size_t first = placed.size(), stand = starts(3, blobs[0]) ? blobs[0].u32(4) : 0; std::vector<std::pair<size_t, size_t>> links;
-        for (auto& b : blobs) if (starts(3, b)) { auto l = placements(b); for (size_t i = 0; i < l.size(); i++) { auto up = int32_t(b.u32(0x44 + i * 48 + 36)); if (up >= 0 && size_t(up) < stand && first + size_t(up) != placed.size()) links.push_back({placed.size(), first + size_t(up)}); placed.push_back(l[i]); }
+        for (size_t bi = 0; bi < blobs.size(); bi++) if (auto& b = blobs[bi]; starts(3, b)) { auto l = placements(b); sheets.push_back({from[bi], placed.size(), l.size()}); for (size_t i = 0; i < l.size(); i++) { auto up = int32_t(b.u32(0x44 + i * 48 + 36)); if (up >= 0 && size_t(up) < stand && first + size_t(up) != placed.size()) links.push_back({placed.size(), first + size_t(up)}); placed.push_back(l[i]); }
             // Parking spaces come after the placements.
             size_t after = 0x44 + size_t(b.u32(4)) * 48; if (!b.u32(8) && !b.u32(12) && b.u32(16) < 4096) for (size_t i = 0; i < b.u32(16); i++) { size_t o = after + 56 * i; if (o + 56 > b.size()) break; Vec3 d{b.f32(o + 12), b.f32(o + 16), 0}; float n = length(d); if (n > 0.1f) parking.push_back({{b.f32(o), b.f32(o + 4), b.f32(o + 8)}, d * (1 / n), b.u32(o + 24)}); } }
-        details.resize(placed.size()); standIn.resize(placed.size()); lod.resize(placed.size()); for (auto& [child, up] : links) if (up < placed.size()) { details[up].push_back(int(child)); standIn[child] = true; lod[up] = true; }
+        details.resize(placed.size()); standIn.resize(placed.size()); lod.resize(placed.size()); for (auto& [child, up] : links) if (up < placed.size()) { details[up].push_back(int(child)); standIn[child] = true; lod[up] = true; this->up[int(child)] = int(up); }
     }
     // The cargo ship at sea in the opening scenes. Scripts add it to the map, so it only appears when the camera is aboard.
     if (auto f = file("shipintro.wpl")) if (Blob b(f->load()); starts(3, b)) ship = placements(b);
@@ -51,22 +51,34 @@ void World::ide(const std::string& text) {
         else if (sec == "mlo") { if (!room) { room = joaat(w[0]); reading = true; } else if (reading && w.size() >= 8 && !number(w[0])) { auto n = lower(w[0]); if (n.find("_lod") != std::string::npos || begins(n, "lod")) continue; float f[7]; for (size_t k = 0; k < 7; k++) f[k] = number(w[k + 1]).value_or(0); list.push_back({joaat(n), {f[0], f[1], f[2]}, turned(f[3], f[4], f[5], f[6]), -1}); } }
     }
 }
-std::vector<World::Item> World::around(const std::vector<Vec3>& eyes, float radius, float farthest, const Gone& gone) const {
+std::vector<World::Item> World::around(const std::vector<Vec3>& eyes, float radius, float farthest, const Gone& gone, const Changes* c) const {
     std::vector<Item> out; std::unordered_set<std::string> seen;
-    auto add = [&](uint32_t h, const Matrix& m, bool indoors, int source) { auto o = objects.find(h); if (o == objects.end()) return; Vec3 c = spot(m); for (auto& [p, g] : gone) if (g == h && length(p - c) < 2) return;
+    auto kind = [&](uint32_t h) -> const MapObject* { auto o = objects.find(h); if (o != objects.end()) return &o->second; if (c) if (auto q = c->own.find(h); q != c->own.end()) return &q->second; return nullptr; }; static const Placement none{0, {1e9f, 1e9f, 1e9f}, {}, 0};
+    /// A placement as it is now.
+    auto now = [&](size_t n) -> const Placement& { if (c && !c->now.empty()) if (auto i = c->now.find(int(n)); i != c->now.end()) return i->second ? *i->second : none; return placed[n]; };
+    auto add = [&](uint32_t h, const Matrix& m, bool indoors, int source) { auto o = kind(h); if (!o) return; Vec3 c = spot(m); for (auto& [p, g] : gone) if (g == h && length(p - c) < 2) return;
         // Episode maps repeat some base placements; keep one of each.
-        char k[80]; snprintf(k, sizeof k, "%x %ld %ld %ld", h, std::lround(c.x * 10), std::lround(c.y * 10), std::lround(c.z * 10)); if (seen.insert(k).second) out.push_back({&o->second, m, indoors, source}); };
-    auto nearest = [&](Vec3 p) { float d = 1e30f; for (auto& e : eyes) d = std::min(d, length(p - e)); return d; }; auto matrix = [](const Placement& p) { return place(p.at, p.turn); }; auto kind = [&](uint32_t h) { auto o = objects.find(h); return o == objects.end() ? nullptr : &o->second; }; auto reach = [](const Placement& p, const MapObject& o) { return std::max(o.farthest, p.farthest) + 20; };
+        char k[80]; snprintf(k, sizeof k, "%x %ld %ld %ld", h, std::lround(c.x * 10), std::lround(c.y * 10), std::lround(c.z * 10)); if (seen.insert(k).second) out.push_back({o, m, indoors, source}); };
+    auto nearest = [&](Vec3 p) { float d = 1e30f; for (auto& e : eyes) d = std::min(d, length(p - e)); return d; }; auto matrix = [](const Placement& p) { return place(p.at, p.turn); }; auto reach = [](const Placement& p, const MapObject& o) { return std::max(o.farthest, p.farthest) + 20; };
     // Whether a placement, or anything it stands in for, is close enough to be shown instead of its own stand-in.
-    std::function<bool(int, int)> close = [&](int n, int depth) { auto& i = placed[size_t(n)]; auto& kids = details[size_t(n)]; float d = nearest(i.at); if (rooms.count(i.object)) return d < 90; auto o = kind(i.object); if (!o) return false; if (d < (kids.empty() ? radius : std::min(farthest, reach(i, *o)))) return true; if (depth < 4) for (int k : kids) if (close(k, depth + 1)) return true; return false; };
+    std::function<bool(int, int)> close = [&](int n, int depth) { auto& i = now(size_t(n)); auto& kids = details[size_t(n)]; float d = nearest(i.at); if (rooms.count(i.object)) return d < 90; auto o = kind(i.object); if (!o) return false; if (d < (kids.empty() ? radius : std::min(farthest, reach(i, *o)))) return true; if (depth < 4) for (int k : kids) if (close(k, depth + 1)) return true; return false; };
     // Shows either a stand-in or everything it stands in for: never both, and never neither.
-    std::function<void(int, int)> show = [&](int n, int depth) { auto& kids = details[size_t(n)]; if (depth < 4 && std::any_of(kids.begin(), kids.end(), [&](int k) { return close(k, depth + 1); })) { for (int k : kids) show(k, depth + 1); return; } auto& i = placed[size_t(n)]; if (!rooms.count(i.object)) add(i.object, matrix(i), false, n); };
-    std::function<bool(int, int)> inSight = [&](int n, int depth) { if (nearest(placed[size_t(n)].at) < farthest) return true; if (depth < 4) for (int k : details[size_t(n)]) if (inSight(k, depth + 1)) return true; return false; };
+    std::function<void(int, int)> show = [&](int n, int depth) { auto& kids = details[size_t(n)]; if (depth < 4 && std::any_of(kids.begin(), kids.end(), [&](int k) { return close(k, depth + 1); })) { for (int k : kids) show(k, depth + 1); return; } auto& i = now(size_t(n)); if (!rooms.count(i.object)) add(i.object, matrix(i), false, n); };
+    std::function<bool(int, int)> inSight = [&](int n, int depth) { if (nearest(now(size_t(n)).at) < farthest) return true; if (depth < 4) for (int k : details[size_t(n)]) if (inSight(k, depth + 1)) return true; return false; };
     auto alone = [&](const Placement& i, int n) { float d = nearest(i.at); auto o = d < farthest ? kind(i.object) : nullptr; if (o && (begins(o->name, "lod") ? d > radius : d < std::min(radius, reach(i, *o)))) add(i.object, matrix(i), false, n); };
     auto interior = [&](const Placement& i) { auto r = rooms.find(i.object); if (r == rooms.end()) return false; if (nearest(i.at) < 90) { auto m = matrix(i); for (auto& x : r->second) add(x.object, m * matrix(x), true, -1); } return true; };
-    for (size_t n = 0; n < placed.size(); n++) { auto& i = placed[n]; if (interior(i) || standIn[n]) continue; if (!lod[n]) alone(i, int(n)); else if (inSight(int(n), 0)) show(int(n), 0); }
+    for (size_t n = 0; n < placed.size(); n++) { auto& i = now(n); if (interior(i) || standIn[n]) continue; if (!lod[n]) alone(i, int(n)); else if (inSight(int(n), 0)) show(int(n), 0); }
+    if (c) for (size_t k = 0; k < c->extra.size(); k++) alone(c->extra[k], -2 - int(k));
     if (std::any_of(ship.begin(), ship.end(), [&](auto& p) { return nearest(p.at) < 25; })) for (auto& i : ship) if (!interior(i)) alone(i, -1); return out;
 }
+
+std::pair<size_t, size_t> World::listed(int n) const { auto i = std::upper_bound(sheets.begin(), sheets.end(), size_t(n), [](size_t a, const Sheet& s) { return a < s.first; }); if (n < 0 || i == sheets.begin()) throw Problem("That isn't in the city."); size_t s = size_t(i - sheets.begin()) - 1; while (s && !sheets[s].count) s--; return {s, size_t(n) - sheets[s].first}; }
+static std::string placeName(const iv::Item& i) { return i.entry ? i.archive + "/" + i.name : i.name; }
+std::string World::key(int n) const { auto [s, i] = listed(n); return placeName(*sheets[s].file) + "#" + std::to_string(i); }
+int World::find(const std::string& k) const { auto h = k.rfind('#'); if (h == k.npos || h + 1 == k.size() || k.size() - h > 9 || k.find_first_not_of("0123456789", h + 1) != k.npos) return -1; auto n = lower(k.substr(0, h)); size_t i = std::stoul(k.substr(h + 1)); for (auto& s : sheets) if (i < s.count && lower(placeName(*s.file)) == n) return int(s.first + i); return -1; }
+int World::above(int n) const { auto i = up.find(n); return i == up.end() || details[size_t(i->second)].size() != 1 ? -1 : i->second; }
+int World::neighbour(Vec3 p) const { float best = 500; int o = -1; for (auto& s : sheets) if (s.file->entry) for (size_t n = s.first; n < s.first + s.count; n++) if (!lod[n]) if (float d = length(placed[n].at - p); d < best) { best = d; o = int(n); } return o; }
+int World::example(uint32_t h) const { for (size_t n = 0; n < placed.size(); n++) if (placed[n].object == h) return int(n); return -1; }
 
 // Things -----------------------------------------------------------------------------
 static const char* const slots[] = {"head", "uppr", "lowr", "suse", "hand", "feet", "jack", "hair", "sus2", "teef", "face"};
@@ -78,6 +90,7 @@ Depot::Depot(const Library& l) : lib(l) {
 std::string Depot::loose(const std::string& n) const { for (auto& i : lib.items) if (!i.entry && lower(i.name) == lower(n)) { auto d = i.load(); return std::string(d.begin(), d.end()); } return ""; }
 std::shared_ptr<const TimeCycle> Depot::cycle(const std::string& e) const { auto t = TimeCycle::read(loose(e + "pc/data/timecyc.dat")); return t || e.empty() ? t : cycle(""); }
 const Item* Depot::find(const std::string& f, const std::string& e) const { auto i = files.find(e + f); if (i == files.end() && !e.empty()) i = files.find(f); return i == files.end() ? nullptr : i->second; }
+void Depot::own(const std::string& n, const fs::path& f) { std::lock_guard g(lock); auto& i = mine[n]; if (i) return; i = std::make_unique<Item>(); i->name = i->file = n + ".wdr"; i->loose = f; }
 const World& Depot::world(const std::string& e) { std::lock_guard g(lock); auto& w = worlds[e]; if (!w) w = std::make_unique<World>(lib, e); return *w; }
 std::shared_ptr<const Thing> Depot::kept(const std::string& key, const std::function<void(Thing&)>& make) { { std::lock_guard g(lock); if (auto i = things.find(key); i != things.end()) return i->second; } auto t = std::make_shared<Thing>(); try { make(*t); } catch (const Problem&) {} std::lock_guard g(lock); return things.emplace(key, t).first->second; }
 const Effects& Depot::effects() { std::call_once(fxOnce, [&] { fx = std::make_unique<Effects>(lib); }); return *fx; }
@@ -129,7 +142,7 @@ void Depot::car(Thing& t, const std::string& n, const Item& f, const std::string
 std::shared_ptr<const Thing> Depot::get(const MapObject& o, const std::string& e) {
     auto& w = world(e); return kept("map:" + e + o.name, [&](Thing& t) {
         t.name = o.name; t.hours = o.hours; std::shared_ptr<Resource> r; size_t at = 0; auto f = o.dictionary.empty() ? nullptr : w.file(o.dictionary + ".wdd"); if (f && (r = Resource::open(f->load()))) { bool found = false; for (auto& [h, d] : r->dictionary()) if (h == joaat(o.name)) { at = d; found = true; break; } if (!found) r.reset(); }
-        else { f = w.file(o.name + ".wdr"); if (!f) f = w.file(o.name + ".wft"); if (f) r = Resource::open(f->load()); if (r && r->type == 112) at = r->ptr(0xB4).value_or(0); } if (!r) return; auto own = shelved(embedded(*r, at)); t.bones = Skeleton::read(*r, at); t.lamps = lamps(*r, at); if (r->type == 112) for (auto& q : pieceLamps(*r, t.bones)) t.lamps.push_back(q); auto l = meshes(*r, at); if (l.empty() && r->type == 112) if (auto kids = r->ptr(0xD4)) { auto mats = materials(*r, at); for (size_t i = 0; i < r->v.u8(0x1F3); i++) if (auto k = r->ptr(*kids + 4 * i)) if (auto q = r->ptr(*k + 0x90)) for (auto& m : meshes(*r, *q, mats)) { m.bone = r->v.u16(*k + 14); l.push_back(std::move(m)); } }
+        else { f = w.file(o.name + ".wdr"); if (!f) f = w.file(o.name + ".wft"); if (!f) { std::lock_guard g(lock); if (auto i = mine.find(o.name); i != mine.end()) f = i->second.get(); } if (f) r = Resource::open(f->load()); if (r && r->type == 112) at = r->ptr(0xB4).value_or(0); } if (!r) return; auto own = shelved(embedded(*r, at)); t.bones = Skeleton::read(*r, at); t.lamps = lamps(*r, at); if (r->type == 112) for (auto& q : pieceLamps(*r, t.bones)) t.lamps.push_back(q); auto l = meshes(*r, at); if (l.empty() && r->type == 112) if (auto kids = r->ptr(0xD4)) { auto mats = materials(*r, at); for (size_t i = 0; i < r->v.u8(0x1F3); i++) if (auto k = r->ptr(*kids + 4 * i)) if (auto q = r->ptr(*k + 0x90)) for (auto& m : meshes(*r, *q, mats)) { m.bone = r->v.u16(*k + 14); l.push_back(std::move(m)); } }
         add(t, std::move(l), [&](const std::string& x) -> std::shared_ptr<const Texture> { auto h = joaat(x); if (auto i = own.find(h); i != own.end()) return i->second; const std::string* c = &o.txd; for (int n = 0; c && n < 8; n++, c = w.parent(*c)) { auto s = shelf(w.file(*c + ".wtd")); if (auto i = s->find(h); i != s->end()) return i->second; } return nullptr; });
     });
 }

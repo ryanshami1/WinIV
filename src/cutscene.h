@@ -25,7 +25,7 @@ struct SceneLight { Vec3 at; float range = 1; Vec3 color, aim; float cone = 0; }
 struct Standing { std::shared_ptr<const Thing> thing; std::vector<Matrix> at; bool indoors = false; };
 /// A piece of city with its lamps.
 struct Place { std::vector<Standing> things; LampGrid lamps; };
-Place placeAround(Depot& depot, const std::string& episode, const std::vector<Vec3>& eyes, float radius, float farthest, const World::Gone& gone = {}, const std::atomic<bool>* stop = nullptr, const std::function<void(double)>& told = nullptr);
+Place placeAround(Depot& depot, const std::string& episode, const std::vector<Vec3>& eyes, float radius, float farthest, const World::Gone& gone = {}, const std::atomic<bool>* stop = nullptr, const std::function<void(double)>& told = nullptr, const World::Changes* changes = nullptr);
 
 /// All cutscenes of a game with their sound.
 struct SoundSpan { const Item* file; double from, at, length; };

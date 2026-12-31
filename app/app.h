@@ -3,6 +3,7 @@
 #include "gpu.h"
 #include "../src/angles.h"
 #include "../src/ears.h"
+#include "../src/climate.h"
 #include "../src/mods.h"
 #include "film.h"
 #include "../src/town.h"
@@ -131,7 +132,7 @@ struct Reel { std::shared_ptr<iv::Library> lib; std::vector<iv::SceneInfo> all; 
 struct Movie { std::shared_ptr<Reel> from; std::string name; std::wstring status; std::shared_ptr<iv::Play> play; bool failed = false, run = false, /* its sound is in the speaker */ heard = false, flying = false, words = true, cityComing = false; double time = 0, ticked = 0, part = 0; iv::View own; float yaw = 0, pitch = 0; iv::Mood mood; /* when it was drawn last, and the piece that is saved as a clip */ double drawn = 0, from1 = 0, to1 = 0; std::atomic<bool> stop{false}; };
 
 /// A visit to the city. `show` is what is drawn, which is the town itself.
-struct Outing { std::shared_ptr<Reel> from; std::shared_ptr<iv::Town> town; std::shared_ptr<iv::Play> show; std::wstring trouble; iv::Mood mood; double ticked = 0, drawn = 0, age = 0; std::vector<iv::Zone> spots; std::shared_ptr<iv::Ears> ears; std::unique_ptr<Stream> stream; };
+struct Outing { std::shared_ptr<Reel> from; std::shared_ptr<iv::Town> town; std::shared_ptr<iv::Play> show; std::wstring trouble; iv::Mood mood; double ticked = 0, drawn = 0, age = 0; std::vector<iv::Zone> spots; std::shared_ptr<iv::Ears> ears; std::unique_ptr<Stream> stream; /* the game's own tables, and whether others were ever shown */ std::map<std::string, std::string> tables; bool lived = false; };
 
 class App {
 public:
@@ -160,8 +161,10 @@ public:
     // The city (city.cpp) --------------------------------------------------------
     std::shared_ptr<Outing> outing; float dayTime = 17.4f; int sky = 1; bool flows = false, busyStreets = true; std::string townOf;
     // Putting things in the city, and scenes made with them (making.cpp) ----------
-    struct Making { int tab = 4; Scroll scroll, rows; std::wstring sought, title, words; /* what is put where the player clicks */ std::optional<iv::Choice> brush; std::shared_ptr<std::vector<iv::Choice>> all; std::shared_ptr<std::vector<std::string>> moves; bool reading = false, readingMoves = false, carrying = false, dragged = false; std::vector<size_t> found; std::string foundFor = "-", titleOf, wordsOf, pathFor; std::vector<iv::Vec3> path; std::vector<iv::Story> scenes; /* a scene that waits for its city */ std::optional<iv::Story> next; int kept = 0, framed = -1, /* which list of sounds */ sounds = 0; bool sameVoice = true; std::vector<iv::Noise> mine; std::string wanted; double since = 0, waited = 0; float fromX = 0, fromY = 0; /* where things are kept, if not in the usual place */ fs::path folder; } making;
-    struct Knob { std::wstring text; Act act; uint32_t color = look::grey; }; float knobs(const std::vector<Knob>& l, Box b, bool draw); fs::path makingPlace() const; void readScenes(); void keepCity(); void loadCity(); void startStory(std::optional<iv::Story> s); void endStory(); void trashStory(size_t n); void readChoices(); void cityPanel(float x0, float top); void cityMouse(Box v); void cityMarks(Box v); void cityBar(Box v); void storyBar(Box b); void stepStory(); void saveMovement();
+    struct Making { int tab = 4; Scroll scroll, rows; std::wstring sought, title, words; /* what is put where the player clicks */ std::optional<iv::Choice> brush; std::shared_ptr<std::vector<iv::Choice>> all; std::shared_ptr<std::vector<std::string>> moves; bool bringing = false, reading = false, readingMoves = false, carrying = false, dragged = false; std::vector<size_t> found; std::string foundFor = "-", titleOf, wordsOf, pathFor; std::vector<iv::Vec3> path; std::vector<iv::Story> scenes; /* a scene that waits for its city */ std::optional<iv::Story> next; int kept = 0, framed = -1, /* which list of sounds */ sounds = 0; bool sameVoice = true; std::vector<iv::Noise> mine; std::string wanted; double since = 0, waited = 0; float fromX = 0, fromY = 0; /* where things are kept, if not in the usual place */ fs::path folder; } making;
+    struct Knob { std::wstring text; Act act; uint32_t color = look::grey; }; float knobs(const std::vector<Knob>& l, Box b, bool draw); fs::path makingPlace() const; void readScenes(); void keepCity(); void loadCity(); void startStory(std::optional<iv::Story> s); void endStory(); void trashStory(size_t n); void readChoices(); void cityPanel(float x0, float top); void cityMouse(Box v); void cityMarks(Box v); void cityBar(Box v); float barTall = 0; void storyBar(Box b); void stepStory(); void saveMovement();
+    // Changing how it is (change.cpp)
+    iv::Climate life; bool lifeRead = false; int lifeTab = 0; double lifeKept = 0; std::wstring lifeHint; std::string lifeTable(const std::string& name); void readLife(); void showLife(); void setLife(const std::function<void(iv::Climate&)>& f); void keepLife(bool atOnce); void installLife(); void lifePanel(float x0, float y); int planKept = 0; fs::path planFile() const; void loadPlan(); void keepPlan(); void installPlan(); void ownObject(); void makeObject(const fs::path& from); void mapPanel(float x0, float y); bool brickKey(WPARAM k); void brickBar(Box v);
     // What can be heard there (hear.cpp)
     std::shared_ptr<iv::Library> shelfOf; std::shared_ptr<iv::Shelf> shelf; std::shared_ptr<iv::Ears> filmEars; bool shelving = false, hearing = true; void readShelf(); void hearCity(double dt); void bringSound(std::vector<fs::path> from); static bool soundFile(const fs::path& p); void listen(const iv::Noise& n); void useSound(const iv::Noise& n); const std::vector<iv::Noise>& noises(); void soundPanel(float x0, float y); void saying(Box view, const std::string& s, float lift);
     void leaveCity(); void enterCity(const std::string& episode); void cityPage(float x0); void cityKey(WPARAM k); Take cityTake(bool still);
