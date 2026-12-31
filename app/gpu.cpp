@@ -34,7 +34,7 @@ Gpu::Gpu(bool software) {
     UINT f = D3D11_CREATE_DEVICE_BGRA_SUPPORT; D3D_FEATURE_LEVEL want[] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0};
     HRESULT h = software ? E_FAIL : D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, f, want, 3, D3D11_SDK_VERSION, &dev, nullptr, &ctx);
     if (FAILED(h)) ok(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, f, want, 3, D3D11_SDK_VERSION, &dev, nullptr, &ctx), "Starting Direct3D");
-    ok(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, d2d.GetAddressOf()), "Starting Direct2D"); ComPtr<IDXGIDevice> g; ok(dev.As(&g), "Finding the graphics card");
+    forgetStage(); ok(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, d2d.GetAddressOf()), "Starting Direct2D"); ComPtr<IDXGIDevice> g; ok(dev.As(&g), "Finding the graphics card");
     ok(d2d->CreateDevice(g.Get(), &dd), "Starting Direct2D"); ok(dd->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &dc), "Starting Direct2D");
     ok(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(write.GetAddressOf())), "Starting DirectWrite"); ok(dc->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1), &brush), "Making a brush");
     auto build = [](const char* entry, const char* model) { ComPtr<ID3DBlob> b, e; if (FAILED(D3DCompile(shader, strlen(shader), nullptr, nullptr, nullptr, entry, model, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &b, &e))) throw iv::Problem(e ? static_cast<const char*>(e->GetBufferPointer()) : "The shader couldn't be built."); return b; };

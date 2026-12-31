@@ -41,13 +41,6 @@ fs::path path(const std::string& s) { return fs::path(std::u8string(s.begin(), s
 static bool starts(const std::string& s, const char* with) { return s.rfind(with, 0) == 0; }
 static bool ends(const std::string& s, const std::string& with) { return s.size() >= with.size() && s.compare(s.size() - with.size(), with.size(), with) == 0; }
 /// Runs the same work for many numbers on all cores.
-template <class F> static void together(size_t n, F f) {
-    std::atomic<size_t> next{0}; std::vector<std::thread> crew;
-    size_t m = std::min<size_t>(n, std::max(1u, std::thread::hardware_concurrency()));
-    for (size_t i = 0; i < m; i++) crew.emplace_back([&] { for (size_t k; (k = next++) < n;) f(k); });
-    for (auto& t : crew) t.join();
-}
-
 // MARK: AES-256, only the way back, one block at a time
 
 namespace {

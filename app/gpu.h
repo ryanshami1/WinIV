@@ -16,6 +16,7 @@
 #include <string>
 #include "../src/anim.h"
 #include "../src/paint.h"
+#include "stage.h"
 
 using Microsoft::WRL::ComPtr;
 struct Box { float x = 0, y = 0, w = 0, h = 0; bool has(float a, float b) const { return a >= x && b >= y && a < x + w && b < y + h; } D2D1_RECT_F rect() const { return D2D1::RectF(x, y, x + w, y + h); } };
@@ -55,6 +56,8 @@ public:
     void forgetScene() { loaded = nullptr; parts.clear(); worn.clear(); }
     /// Sends a piece of one of the model's pictures again.
     void repaint(const Scene& s, const std::string& name, iv::Easel::Area a);
+    /// A moment of a cutscene, and the same as dots: blue, green, red and nothing.
+    void stage(const Take& t, Box b); iv::Data shoot(const Take& t, int w, int h); void forgetStage() { stock = std::make_shared<Stock>(dev.Get()); } std::shared_ptr<Stock> stock;
     float fade = 1;
 private:
     struct Part { ComPtr<ID3D11Buffer> v, i; ComPtr<ID3D11ShaderResourceView> tex; UINT count = 0; int bucket = 0; size_t mesh = 0; bool skinned = false; int bone = 0; };
@@ -68,5 +71,6 @@ private:
     const Scene* loaded = nullptr; std::vector<Part> parts; std::map<std::string, ComPtr<ID3D11ShaderResourceView>> worn; float scale = 1;
     ComPtr<ID3D11VertexShader> vs; ComPtr<ID3D11PixelShader> ps; ComPtr<ID3D11InputLayout> layout; ComPtr<ID3D11Buffer> knobs, joints; ComPtr<ID3D11SamplerState> sampler; ComPtr<ID3D11RasterizerState> both; ComPtr<ID3D11BlendState> mix; ComPtr<ID3D11DepthStencilState> look; ComPtr<ID3D11ShaderResourceView> white;
     UINT rw = 0, rh = 0; ComPtr<ID3D11Texture2D> many, one, depth; ComPtr<ID3D11RenderTargetView> rtv; ComPtr<ID3D11DepthStencilView> dsv; ComPtr<ID2D1Bitmap1> oneBitmap;
+    void readyStage(); void drawStage(const Take& t); ComPtr<ID3D11VertexShader> stageVs; ComPtr<ID3D11PixelShader> stagePs; ComPtr<ID3D11InputLayout> stageLayout; ComPtr<ID3D11Buffer> shotKnobs, pieceKnobs, alone; ComPtr<ID3D11DepthStencilState> farther, fartherLook; ComPtr<ID3D11RasterizerState> fronts, sides, frontsUp, sidesUp; ComPtr<ID3D11BlendState> over; ComPtr<ID3D11Texture2D> copy; int copyW = 0, copyH = 0;
 };
 void writePng(const std::filesystem::path& p, int w, int h, const uint8_t* rgba);

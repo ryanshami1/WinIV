@@ -1,0 +1,48 @@
+// WinIV: the game's cutscenes. Reading the files, and what is where at any moment.
+#pragma once
+#include "more.h"
+#include "world.h"
+#include <atomic>
+
+namespace iv {
+struct CutModel { int id = 0; std::string model, anim, face; };
+/// What plays, when, and on whose body. The place and turn are from that bone.
+struct CutEffect { std::string name; int model = -1, bone = 0; double start = 0, end = 0; Vec3 at, turn; };
+struct Subtitle { double start = 0, length = 0; std::string key; };
+struct CutSection {
+    std::vector<CutModel> models; std::vector<std::string> lights; std::vector<CutEffect> effects; Vec3 offset; double start = 0, duration = 0; std::string audio, anim, camera = "camera_0";
+    std::map<int, std::vector<int>> paint, lostBones; std::vector<std::pair<Vec3, std::string>> removed; std::map<int, std::vector<Wear>> wear; std::map<int, std::vector<Prop>> worn;
+};
+struct CutFile { std::string block; std::vector<Subtitle> lines; std::vector<CutSection> sections; double duration() const { return sections.empty() ? 0 : sections.back().start + sections.back().duration; } static CutFile read(const Data& d); };
+
+/// Where someone looks from: along +Y with +Z up, as the game does. `fov` is up and down, in degrees.
+struct View { Vec3 eye; Quat turn; float fov = 45; };
+/// One thing at one moment: `skin` moves each bone's corners from rest to where they are in the world.
+struct Showing { std::shared_ptr<const Thing> thing; std::vector<Matrix> skin; Vec3 at; };
+struct SceneLight { Vec3 at; float range = 1; Vec3 color, aim; float cone = 0; };
+struct Standing { std::shared_ptr<const Thing> thing; std::vector<Matrix> at; bool indoors = false; };
+
+/// All cutscenes of a game with their sound.
+struct SoundSpan { const Item* file; double from, at, length; };
+struct SceneInfo { const Item* file = nullptr; std::string name, episode; CutFile cut; std::vector<SoundSpan> sound; };
+std::vector<SceneInfo> allScenes(const Library& lib);
+
+/// Anything that can be played like a scene.
+struct Play {
+    virtual ~Play() = default; Sound sound; virtual double duration() const = 0;
+    /// Nothing when the game has no animation for this scene.
+    virtual std::optional<View> camera(double t) const = 0; virtual std::vector<Showing> cast(double t) const = 0; virtual std::vector<SceneLight> lights(double t) const = 0; virtual const std::vector<Standing>& city(double t) const = 0; virtual std::string line(double t) const = 0;
+};
+/// One loaded scene.
+class Cutscene : public Play {
+public:
+    /// `stop` can end the loading early; `told` hears what it is at.
+    Cutscene(Depot& depot, const SceneInfo& info, const std::atomic<bool>* stop = nullptr, const std::function<void(const std::string&)>& told = nullptr);
+    SceneInfo info; std::vector<std::string> missing; double duration() const override { return info.cut.duration(); }
+    std::optional<View> camera(double t) const override; std::vector<Showing> cast(double t) const override; std::vector<SceneLight> lights(double t) const override; const std::vector<Standing>& city(double t) const override; std::string line(double t) const override; bool surrounded = false;
+    /// Loads the city around it. It may come after the rest, on another thread; nothing else changes.
+    std::vector<std::vector<Standing>> surround(const std::atomic<bool>* stop = nullptr, const std::function<void(double)>& told = nullptr); void show(std::vector<std::vector<Standing>> l) { places = std::move(l); surrounded = true; }
+private:
+    std::pair<size_t, float> section(double t) const; float frame(float f, const Clip* cam) const; const Clip* clip(size_t s, const std::string& n) const; Depot& depot; std::vector<std::map<std::string, Clip>> clips; std::vector<std::vector<Standing>> places; std::vector<size_t> placeOf; std::vector<std::pair<Subtitle, std::string>> words;
+};
+} // namespace iv

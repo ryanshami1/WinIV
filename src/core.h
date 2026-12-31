@@ -3,6 +3,9 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <functional>
+#include <thread>
+#include <atomic>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -139,4 +142,12 @@ public:
 private:
     std::unordered_map<std::string, size_t> home;
 };
+
+/// Does a job for every number below n, on all of the computer's cores.
+template <class F> void together(size_t n, F f) {
+    std::atomic<size_t> next{0}; std::vector<std::thread> crew;
+    size_t m = std::min<size_t>(n, std::max(1u, std::thread::hardware_concurrency()));
+    for (size_t i = 0; i < m; i++) crew.emplace_back([&] { for (size_t k; (k = next++) < n;) f(k); });
+    for (auto& t : crew) t.join();
+}
 } // namespace iv
