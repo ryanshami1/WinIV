@@ -14,7 +14,7 @@
 #include <wrl/client.h>
 #include <map>
 #include <string>
-#include "../src/model.h"
+#include "../src/paint.h"
 
 using Microsoft::WRL::ComPtr;
 struct Box { float x = 0, y = 0, w = 0, h = 0; bool has(float a, float b) const { return a >= x && b >= y && a < x + w && b < y + h; } D2D1_RECT_F rect() const { return D2D1::RectF(x, y, x + w, y + h); } };
@@ -26,9 +26,8 @@ void ok(HRESULT h, const char* what);
 
 /// A model on its way to the screen: pictures are already unpacked, so that this can be made on another thread.
 struct Picture { int width = 0, height = 0; iv::Data rgba; };
-struct Scene { iv::Model model; std::map<std::string, Picture> pictures; };
-
-struct Camera { float turn = 0.6f, tilt = 0.25f, zoom = 1; };
+struct Scene { iv::Model model; std::map<std::string, Picture> pictures; /* the meshes that are shown */ size_t first = 0, count = SIZE_MAX; };
+using iv::Camera;
 
 class Gpu {
 public:
@@ -52,10 +51,12 @@ public:
     void picture(const Picture& p, Box b);
     void forgetPicture() { shown = nullptr; bitmap.Reset(); }
     void scene(const Scene& s, Box b, const Camera& c);
-    void forgetScene() { loaded = nullptr; parts.clear(); }
+    void forgetScene() { loaded = nullptr; parts.clear(); worn.clear(); }
+    /// Sends a piece of one of the model's pictures again.
+    void repaint(const Scene& s, const std::string& name, iv::Easel::Area a);
     float fade = 1;
 private:
-    struct Part { ComPtr<ID3D11Buffer> v, i; ComPtr<ID3D11ShaderResourceView> tex; UINT count = 0; int bucket = 0; };
+    struct Part { ComPtr<ID3D11Buffer> v, i; ComPtr<ID3D11ShaderResourceView> tex; UINT count = 0; int bucket = 0; size_t mesh = 0; };
     IDWriteTextFormat* format(float size, int weight, bool fixed);
     ID2D1SolidColorBrush* ink(uint32_t rgb, float a);
     void target(); void upload(const Scene& s); void room(UINT w, UINT h);
@@ -63,7 +64,7 @@ private:
     ComPtr<IDXGISwapChain1> chain; ComPtr<ID3D11Texture2D> off; ComPtr<ID2D1SolidColorBrush> brush; ComPtr<ID2D1Bitmap1> back;
     std::map<std::tuple<int, int, bool>, ComPtr<IDWriteTextFormat>> formats;
     const Picture* shown = nullptr; ComPtr<ID2D1Bitmap1> bitmap;
-    const Scene* loaded = nullptr; std::vector<Part> parts; float scale = 1;
+    const Scene* loaded = nullptr; std::vector<Part> parts; std::map<std::string, ComPtr<ID3D11ShaderResourceView>> worn; float scale = 1;
     ComPtr<ID3D11VertexShader> vs; ComPtr<ID3D11PixelShader> ps; ComPtr<ID3D11InputLayout> layout; ComPtr<ID3D11Buffer> knobs; ComPtr<ID3D11SamplerState> sampler; ComPtr<ID3D11RasterizerState> both; ComPtr<ID3D11BlendState> mix; ComPtr<ID3D11DepthStencilState> look; ComPtr<ID3D11ShaderResourceView> white;
     UINT rw = 0, rh = 0; ComPtr<ID3D11Texture2D> many, one, depth; ComPtr<ID3D11RenderTargetView> rtv; ComPtr<ID3D11DepthStencilView> dsv; ComPtr<ID2D1Bitmap1> oneBitmap;
 };

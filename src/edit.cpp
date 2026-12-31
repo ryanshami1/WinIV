@@ -70,9 +70,10 @@ Data encodeTexture(const Rgba& p, uint32_t f) {
     std::vector<std::thread> crew; for (unsigned i = 1; i < std::min(8u, std::max(1u, std::thread::hardware_concurrency())) && bh > 32; i++) crew.emplace_back(rows); rows(); for (auto& t : crew) t.join(); return o;
 }
 Data replaceTexture(const Data& file, const std::string& name, const Rgba& p) {
-    auto r = Resource::open(file); if (!r) throw Problem("This file can't be read as a set of pictures."); auto all = textures(*r); auto i = std::find_if(all.begin(), all.end(), [&](auto& t) { return t.second.name == name; }); if (i == all.end()) throw Problem("There is no picture called " + name + " in this file.");
-    auto& t = i->second; if (t.data.size() != t.wanted()) throw Problem("This texture is damaged."); Data fresh; Rgba top = resized(p, t.width, t.height); for (int l = 0; l < t.levels; l++) { auto d = encodeTexture(l ? resized(top, std::max(1, l < 16 ? t.width >> l : 0), std::max(1, l < 16 ? t.height >> l : 0)) : top, t.format); fresh.insert(fresh.end(), d.begin(), d.end()); }
-    Data v = r->v.slice(0, r->v.size()), d = r->p.slice(0, r->p.size()); if (fresh.size() != t.data.size() || t.at + fresh.size() > d.size()) throw Problem("The picture came out the wrong size."); std::copy(fresh.begin(), fresh.end(), d.begin() + ptrdiff_t(t.at)); v.insert(v.end(), d.begin(), d.end());
+    auto r = Resource::open(file); if (!r) throw Problem("This file can't be read as a set of pictures."); std::vector<Texture> all; auto take = [&](Textures l) { for (auto& [k, t] : l) if (t.name == name && std::none_of(all.begin(), all.end(), [&](auto& o) { return o.at == t.at; })) all.push_back(std::move(t)); }; if (r->type == 8) take(textures(*r)); else if (r->type == 111) for (auto& [h, d] : r->dictionary()) take(embedded(*r, d)); else take(embedded(*r, r->type == 112 ? r->ptr(0xB4).value_or(0) : 0)); if (all.empty()) throw Problem("There is no picture called " + name + " in this file.");
+    Data v = r->v.slice(0, r->v.size()), d = r->p.slice(0, r->p.size()); for (auto& t : all) { if (t.data.size() != t.wanted()) throw Problem("This texture is damaged."); Data fresh; Rgba top = resized(p, t.width, t.height); for (int l = 0; l < t.levels; l++) { auto d = encodeTexture(l ? resized(top, std::max(1, l < 16 ? t.width >> l : 0), std::max(1, l < 16 ? t.height >> l : 0)) : top, t.format); fresh.insert(fresh.end(), d.begin(), d.end()); }
+    if (fresh.size() != t.data.size() || t.at + fresh.size() > d.size()) throw Problem("The picture came out the wrong size."); std::copy(fresh.begin(), fresh.end(), d.begin() + ptrdiff_t(t.at)); }
+    v.insert(v.end(), d.begin(), d.end());
     Data o(file.begin(), file.begin() + 12), z = deflate(v); o.insert(o.end(), z.begin(), z.end()); return o;
 }
 

@@ -86,11 +86,12 @@ std::vector<Mesh> meshes(const Resource& r, size_t d, const std::vector<Material
             int off[16], o = 0; static const int sizes[16] = {2, 4, 6, 8, 4, 8, 12, 16, 4, 4, 4, 4, 4, 4, 4, 4};
             for (int e = 0; e < 16; e++) if (off[e] = -1; flags >> e & 1) { off[e] = o; o += sizes[types >> (4 * e) & 15]; }
             if (!n || !ni || stride < 12 || r.p.size() < *vd + n * stride || ni > r.p.size() / 2) continue;
-            Mesh x; x.skinned = v.u8(m + 0x15) == 1; x.bone = v.u8(m + 0x17); x.vertices.resize(n); x.indices.resize(ni);
+            auto pal = r.ptr(g + 0x38); size_t palN = v.u16(g + 0x3E); Mesh x; x.skinned = v.u8(m + 0x15) == 1; x.bone = v.u8(m + 0x17); x.vertices.resize(n); x.indices.resize(ni);
             auto three = [&](size_t q) { return Vec3{r.p.f32(q), r.p.f32(q + 4), r.p.f32(q + 8)}; };
             for (size_t i = 0; i < n; i++) {
                 size_t b = *vd + i * stride; Vertex& t = x.vertices[i]; t.at = three(b); if (off[3] >= 0) t.normal = three(b + size_t(off[3]));
                 if (off[6] >= 0) { t.u = r.p.f32(b + size_t(off[6])); t.v = r.p.f32(b + size_t(off[6]) + 4); } if (off[4] >= 0) t.color = r.p.u32(b + size_t(off[4]));
+                if (x.skinned && off[1] >= 0 && off[2] >= 0) for (size_t k = 0; k < 4; k++) { t.weight[k] = r.p.u8(b + size_t(off[1]) + k); size_t q = r.p.u8(b + size_t(off[2]) + k); t.bone[k] = uint8_t(pal && q < palN ? v.u16(*pal + 2 * q) : q); }
             }
             for (size_t i = 0; i < ni; i++) { uint16_t q = r.p.u16(*id + 2 * i); x.indices[i] = q < n ? q : 0; }
             size_t mi = map ? v.u16(*map + 2 * part) : 0; if (mi < mats.size()) x.material = mats[mi]; out.push_back(std::move(x));
@@ -101,19 +102,24 @@ std::vector<Mesh> meshes(const Resource& r, size_t d, const std::vector<Material
 
 size_t Model::triangles() const { size_t n = 0; for (auto& m : meshes) n += m.indices.size() / 3; return n; }
 
+/// People keep their models under numbers. The names behind them follow a pattern.
+static std::string drawableName(uint32_t h) {
+    static const auto names = [] { std::map<uint32_t, std::string> m; for (auto k : {"head", "uppr", "lowr", "suse", "hand", "feet", "jack", "hair", "sus2", "teef", "face", "decl", "berd", "accs", "task"}) for (int i = 0; i < 100; i++) for (auto e : {"_u", "_r", ""}) { char b[24]; snprintf(b, sizeof b, "%s_%03d%s", k, i, e); m[joaat(b)] = b; } return m; }(); auto i = names.find(h); if (i != names.end()) return i->second; char b[12]; snprintf(b, sizeof b, "%08x", h); return b;
+}
 Model openModel(const Library& lib, const Item& item) {
     Model out; auto r = Resource::open(item.load()); if (!r) throw Problem("This file can't be read as a model."); std::string ext = extension(item.file), name = stem(item.file);
-    auto add = [&](Textures t) { for (auto& [k, x] : t) { std::string n = x.name; out.textures.emplace(n, std::move(x)); } };
-    auto dictionary = [&](const std::string& n) { if (auto i = lib.find(n + ".wtd", item.episode)) if (auto t = Resource::open(i->load())) add(textures(*t)); };
+    auto add = [&](Textures t, std::pair<std::string, std::string> home = {}) { for (auto& [k, x] : t) { std::string n = x.name; x.home = home; out.textures.emplace(n, std::move(x)); } };
+    auto dictionary = [&](const std::string& n) { if (auto i = lib.find(n + ".wtd", item.episode)) if (auto t = Resource::open(i->load())) add(textures(*t), {i->archive, i->name}); };
     auto place = [&](std::vector<Mesh> list, const std::vector<Matrix>& bones) { for (auto& m : list) {
         if (!m.skinned && m.bone > 0 && size_t(m.bone) < bones.size()) for (auto& v : m.vertices) { v.at = bones[size_t(m.bone)].point(v.at); v.normal = bones[size_t(m.bone)].turn(v.normal); }
         out.meshes.push_back(std::move(m)); } };
-    if (ext == "wdd") for (auto& [h, d] : r->dictionary()) { add(embedded(*r, d)); place(meshes(*r, d), skeleton(*r, d)); }
+    if (ext == "wdd") for (auto& [h, d] : r->dictionary()) { size_t from = out.meshes.size(); add(embedded(*r, d)); place(meshes(*r, d), skeleton(*r, d)); out.parts.push_back({drawableName(h), d, from, out.meshes.size() - from, true}); }
     else {
-        size_t d = ext == "wft" ? r->ptr(0xB4).value_or(0) : 0; auto bones = skeleton(*r, d); add(embedded(*r, d)); auto whole = meshes(*r, d); place(whole, bones);
+        size_t d = ext == "wft" ? r->ptr(0xB4).value_or(0) : 0; auto bones = skeleton(*r, d); add(embedded(*r, d)); auto whole = meshes(*r, d); place(whole, bones); if (!whole.empty()) out.parts.push_back({name, d, 0, out.meshes.size(), true});
         // Lampposts, cars and other things that break are stored in pieces, one for each bone.
         if (auto kids = r->ptr(0xD4); ext == "wft" && kids) { auto mats = materials(*r, d); for (size_t i = 0; i < r->v.u8(0x1F3); i++) if (auto k = r->ptr(*kids + 4 * i)) if (auto q = r->ptr(*k + 0x90)) {
             auto list = meshes(*r, *q, mats); for (auto& m : list) m.bone = r->v.u16(*k + 14); if (!whole.empty() && std::all_of(whole.begin(), whole.end(), [](const Mesh& m) { return m.skinned; }) == false) continue; place(std::move(list), bones); } }
+        size_t had = out.parts.empty() ? 0 : out.parts[0].count; if (out.meshes.size() > had) out.parts.push_back({"wheel_and_pieces", 0, had, out.meshes.size() - had, false});
     }
     dictionary(name); for (std::string n = name; ;) { auto i = lib.parents.find(n); if (i == lib.parents.end() || i->second == n) break; n = i->second; dictionary(n); if (out.textures.size() > 4000) break; }
     if (ext == "wft" && lower(item.archive).find("vehicles") != std::string::npos) dictionary("vehshare");

@@ -1,4 +1,5 @@
 #include "more.h"
+#include "sound.h"
 #include <algorithm>
 #include <cmath>
 
@@ -17,15 +18,13 @@ std::optional<Words> Words::open(const Data& d) {
     return w;
 }
 
-static const int stepOf[89] = {7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767};
-struct Adpcm { int p, x; int next(int c) { static const int shift[] = {-1, -1, -1, -1, 2, 4, 6, 8}; int s = stepOf[x], d = s >> 3; if (c & 1) d += s >> 2; if (c & 2) d += s >> 1; if (c & 4) d += s; p = std::clamp(c & 8 ? p - d : p + d, -32768, 32767); x = std::clamp(x + shift[c & 7], 0, 88); return p; } };
 Data Sound::wav() const {
     Data o; auto put = [&](uint32_t v, int n) { for (int i = 0; i < n; i++) o.push_back(uint8_t(v >> 8 * i)); }; auto say = [&](const char* s) { for (; *s; s++) o.push_back(uint8_t(*s)); }; uint32_t n = uint32_t(samples.size() * 2);
     say("RIFF"); put(36 + n, 4); say("WAVEfmt "); put(16, 4); put(1, 2); put(2, 2); put(uint32_t(rate), 4); put(uint32_t(rate) * 4, 4); put(4, 2); put(16, 2); say("data"); put(n, 4); for (auto s : samples) put(uint16_t(s), 2); return o;
 }
 std::optional<SoundBank> SoundBank::open(Data d) {
     SoundBank k; k.file = Blob(std::move(d)); auto& b = k.file; size_t size = b.size(), n = b.u32(0x10), start = b.u32(0x18), table = 0x1C + 16 * n; if (size < 0x1C || b.u32(0) != 0x1C || b.u32(4) || !n || n >= 20000 || start >= size || table >= size) return {};
-    for (size_t i = 0; i < n; i++) { size_t q = 0x1C + 16 * i, o = table + b.u32(q), z = b.u32(q + 12); Entry e; e.rate = b.u16(o + 0x18); if (!e.rate) continue; e.hash = b.u32(q + 8); e.samples = b.u32(o + 0x10); e.ogg = b.u32(o + 0x1C) == 0x200; e.data = start + size_t(b.u32(o)); e.bytes = b.u32(o + 0xC); e.states = z > 0x38 ? o + 0x38 : 0; k.entries.push_back(e); }
+    for (size_t i = 0; i < n; i++) { size_t q = 0x1C + 16 * i, o = table + b.u32(q), z = b.u32(q + 12); Entry e; e.id = i; e.rate = b.u16(o + 0x18); if (!e.rate) continue; e.hash = b.u32(q + 8); e.samples = b.u32(o + 0x10); e.ogg = b.u32(o + 0x1C) == 0x200; e.data = start + size_t(b.u32(o)); e.bytes = b.u32(o + 0xC); e.states = z > 0x38 ? o + 0x38 : 0; k.entries.push_back(e); }
     if (k.entries.empty()) return {}; return k;
 }
 Sound SoundBank::decode(const Entry& e) const {
@@ -34,9 +33,15 @@ Sound SoundBank::decode(const Entry& e) const {
     if (!e.states) { for (size_t i = 0; i < e.samples; i++) put(i, file.get<int16_t>(e.data + 2 * i)); return s; }
     Adpcm a{file.get<int16_t>(e.states), std::min<int>(88, file.u8(e.states + 2))}; for (size_t q = 0, w = 0; q < e.bytes && w < e.samples; q++) { int c = file.u8(e.data + q); put(w++, a.next(c & 15)); put(w++, a.next(c >> 4)); } return s;
 }
+uint32_t sideName(const std::string& name, const char* side) {
+    if (name.size() != 8 || name.find_first_not_of("0123456789abcdefABCDEF") != name.npos) return joaat(name + side);
+    // The last three steps of the hash, backwards; then the letters go on where the name stopped.
+    uint32_t h = uint32_t(std::stoul(name, nullptr, 16)); h *= 0x3FFF8001u; h ^= h >> 11 ^ h >> 22; h *= 0x38E38E39u;
+    for (; *side; side++) { h += uint8_t(*side); h += h << 10; h ^= h >> 6; } h += h << 3; h ^= h >> 11; h += h << 15; return h;
+}
 std::optional<Sound> openTrack(const Data& d, const std::string& name, int* wrong) {
     Blob b(d); size_t n = b.u32(0x24), blocks = b.u32(8), size = b.u32(12), start = b.u32(0x2C); if (!n || n >= 16) return {}; size_t info = 0x30 + 16 * n, total = b.u32(info + 16); int rate = b.u16(info + 24), bad = 0;
-    if (!rate || !blocks || blocks >= 65536 || !size || !total || total >= 1u << 28 || start >= d.size() || total / 4 > d.size()) return {}; std::vector<float> L(total), R(total); uint32_t names[] = {joaat(name + "_left"), joaat(name + "_right"), joaat(name + "_centre")}; auto known = [&](uint32_t h) { return h == names[0] || h == names[1] || h == names[2]; };
+    if (!rate || !blocks || blocks >= 65536 || !size || !total || total >= 1u << 28 || start >= d.size() || total / 4 > d.size()) return {}; std::vector<float> L(total), R(total); uint32_t names[] = {sideName(name, "_left"), sideName(name, "_right"), sideName(name, "_centre")}; auto known = [&](uint32_t h) { return h == names[0] || h == names[1] || h == names[2]; };
     // Every block keeps the same room for its table, enough for a full one; the last just holds less.
     size_t full = 0; for (size_t q = 0; q < n; q++) full += b.u32(start + b.u32(start) + 16 * q + 4); size_t pcm0 = (b.u32(start + 8) + 8 * full + 2047) / 2048 * 2048;
     for (size_t c = 0; c < n; c++) {

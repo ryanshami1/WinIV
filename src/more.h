@@ -10,10 +10,12 @@ namespace iv {
 struct Words { struct Line { uint32_t key; std::string text; /* where its words stood among the others */ uint32_t rank = 0; }; struct Table { std::string name; std::vector<Line> lines; }; std::vector<Table> tables; uint32_t mark = 0; static std::optional<Words> open(const Data& d); Data data() const; };
 
 /// One sound, as 16-bit samples: left, right, left, right.
+/// What the game calls one side of a long sound. Files without a known name go by eight digits, which hold enough to carry on from.
+uint32_t sideName(const std::string& name, const char* side);
 struct Sound { int rate = 0; std::vector<int16_t> samples; double seconds() const { return rate > 0 ? double(samples.size() / 2) / rate : 0; } Data wav() const; };
 /// Many short sounds in one file.
 struct SoundBank {
-    struct Entry { uint32_t hash = 0; int rate = 0; size_t samples = 0, data = 0, bytes = 0, states = 0; bool ogg = false; double seconds() const { return double(samples) / rate; } };
+    struct Entry { size_t id = 0; uint32_t hash = 0; int rate = 0; size_t samples = 0, data = 0, bytes = 0, states = 0; bool ogg = false; double seconds() const { return double(samples) / rate; } };
     std::vector<Entry> entries; Blob file;
     static std::optional<SoundBank> open(Data d);
     Sound decode(const Entry& e) const;

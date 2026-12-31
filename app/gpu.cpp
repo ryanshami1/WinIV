@@ -32,7 +32,7 @@ Gpu::Gpu(bool software) {
     ok(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(write.GetAddressOf())), "Starting DirectWrite"); ok(dc->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1), &brush), "Making a brush");
     auto build = [](const char* entry, const char* model) { ComPtr<ID3DBlob> b, e; if (FAILED(D3DCompile(shader, strlen(shader), nullptr, nullptr, nullptr, entry, model, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &b, &e))) throw iv::Problem(e ? static_cast<const char*>(e->GetBufferPointer()) : "The shader couldn't be built."); return b; };
     auto v = build("vs", "vs_4_0"), p = build("ps", "ps_4_0"); ok(dev->CreateVertexShader(v->GetBufferPointer(), v->GetBufferSize(), nullptr, &vs), "Making a shader"); ok(dev->CreatePixelShader(p->GetBufferPointer(), p->GetBufferSize(), nullptr, &ps), "Making a shader");
-    static_assert(sizeof(iv::Vertex) == 36); D3D11_INPUT_ELEMENT_DESC e[] = {{"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0}};
+    static_assert(sizeof(iv::Vertex) == 44); D3D11_INPUT_ELEMENT_DESC e[] = {{"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0}};
     ok(dev->CreateInputLayout(e, 3, v->GetBufferPointer(), v->GetBufferSize(), &layout), "Describing the corners");
     CD3D11_BUFFER_DESC k(96, D3D11_BIND_CONSTANT_BUFFER); ok(dev->CreateBuffer(&k, nullptr, &knobs), "Making a buffer");
     CD3D11_SAMPLER_DESC s(D3D11_DEFAULT); s.Filter = D3D11_FILTER_ANISOTROPIC; s.MaxAnisotropy = 8; s.AddressU = s.AddressV = D3D11_TEXTURE_ADDRESS_WRAP; ok(dev->CreateSamplerState(&s, &sampler), "Making a sampler");
@@ -95,17 +95,20 @@ void Gpu::picture(const Picture& p, Box b) {
 }
 
 void Gpu::upload(const Scene& s) {
-    parts.clear(); std::map<std::string, ComPtr<ID3D11ShaderResourceView>> made;
+    parts.clear(); worn.clear(); auto& made = worn;
     for (auto& [n, p] : s.pictures) {
         if (p.width < 1 || p.height < 1) continue; CD3D11_TEXTURE2D_DESC d(DXGI_FORMAT_R8G8B8A8_UNORM, UINT(p.width), UINT(p.height), 1, 0, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET); d.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
         ComPtr<ID3D11Texture2D> t; ok(dev->CreateTexture2D(&d, nullptr, &t), "Making a texture"); ctx->UpdateSubresource(t.Get(), 0, nullptr, p.rgba.data(), UINT(p.width) * 4, 0); ok(dev->CreateShaderResourceView(t.Get(), nullptr, &made[n]), "Making a texture"); ctx->GenerateMips(made[n].Get());
     }
-    for (auto& m : s.model.meshes) {
-        if (m.vertices.empty() || m.indices.empty()) continue; Part p; p.count = UINT(m.indices.size()); p.bucket = m.material.bucket; CD3D11_BUFFER_DESC a(UINT(m.vertices.size() * sizeof(iv::Vertex)), D3D11_BIND_VERTEX_BUFFER, D3D11_USAGE_IMMUTABLE), b(UINT(m.indices.size() * 2), D3D11_BIND_INDEX_BUFFER, D3D11_USAGE_IMMUTABLE);
+    for (size_t k = 0; k < s.model.meshes.size(); k++) {
+        auto& m = s.model.meshes[k]; if (m.vertices.empty() || m.indices.empty()) continue; Part p; p.mesh = k; p.count = UINT(m.indices.size()); p.bucket = m.material.bucket; CD3D11_BUFFER_DESC a(UINT(m.vertices.size() * sizeof(iv::Vertex)), D3D11_BIND_VERTEX_BUFFER, D3D11_USAGE_IMMUTABLE), b(UINT(m.indices.size() * 2), D3D11_BIND_INDEX_BUFFER, D3D11_USAGE_IMMUTABLE);
         D3D11_SUBRESOURCE_DATA x{m.vertices.data(), 0, 0}, y{m.indices.data(), 0, 0}; ok(dev->CreateBuffer(&a, &x, &p.v), "Loading the model"); ok(dev->CreateBuffer(&b, &y, &p.i), "Loading the model");
         if (auto t = m.material.textures.find(iv::Material::diffuse); t != m.material.textures.end()) if (auto g = made.find(t->second); g != made.end()) p.tex = g->second; parts.push_back(std::move(p));
     }
     auto order = [](int b) { return b == 1 ? 3 : b == 2 ? 2 : b == 3 ? 1 : 0; }; std::stable_sort(parts.begin(), parts.end(), [&](const Part& a, const Part& b) { return order(a.bucket) < order(b.bucket); }); loaded = &s;
+}
+void Gpu::repaint(const Scene& s, const std::string& name, iv::Easel::Area a) {
+    auto t = worn.find(name); auto p = s.pictures.find(name); if (loaded != &s || t == worn.end() || p == s.pictures.end() || !a.any()) return; ComPtr<ID3D11Resource> r; t->second->GetResource(&r); D3D11_BOX b{UINT(a.x0), UINT(a.y0), 0, UINT(a.x1 + 1), UINT(a.y1 + 1), 1}; UINT row = UINT(p->second.width) * 4; ctx->UpdateSubresource(r.Get(), 0, &b, p->second.rgba.data() + size_t(a.y0) * row + size_t(a.x0) * 4, row, 0); ctx->GenerateMips(t->second.Get());
 }
 void Gpu::room(UINT w, UINT h) {
     if (w == rw && h == rh) return; many.Reset(); one.Reset(); depth.Reset(); rtv.Reset(); dsv.Reset(); oneBitmap.Reset(); rw = w; rh = h; UINT n = 4, q = 0; dev->CheckMultisampleQualityLevels(DXGI_FORMAT_B8G8R8A8_UNORM, 4, &q); if (!q) n = 1;
@@ -115,12 +118,11 @@ void Gpu::room(UINT w, UINT h) {
 }
 void Gpu::scene(const Scene& s, Box b, const Camera& c) {
     if (b.w < 8 || b.h < 8) return; room(UINT(b.w * scale), UINT(b.h * scale)); if (loaded != &s) upload(s);
-    auto lo = s.model.low, hi = s.model.high; XMVECTOR mid = XMVectorSet((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2, 1); float r = std::max(0.01f, std::sqrt((hi.x - lo.x) * (hi.x - lo.x) + (hi.y - lo.y) * (hi.y - lo.y) + (hi.z - lo.z) * (hi.z - lo.z)) / 2), aspect = b.w / b.h, fov = 0.6f;
-    float reach = r / std::sin(fov / 2) * std::max(1.0f, 1 / aspect) * c.zoom; XMVECTOR way = XMVectorSet(std::cos(c.tilt) * std::sin(c.turn), -std::cos(c.tilt) * std::cos(c.turn), std::sin(c.tilt), 0), eye = XMVectorAdd(mid, XMVectorScale(way, reach));
+    float aspect = b.w / b.h; iv::Sight v(s.model.low, s.model.high, c, aspect); XMVECTOR mid = XMVectorSet(v.mid.x, v.mid.y, v.mid.z, 1), eye = XMVectorSet(v.eye.x, v.eye.y, v.eye.z, 1); float r = v.radius, reach = v.reach, fov = 2 * std::atan(v.half);
     struct { XMFLOAT4X4 all; XMFLOAT4 eye, kind; } k{}; XMStoreFloat4x4(&k.all, XMMatrixMultiply(XMMatrixLookAtRH(eye, mid, XMVectorSet(0, 0, 1, 0)), XMMatrixPerspectiveFovRH(fov, aspect, std::max(r * 0.005f, reach - r * 1.5f), reach + r * 1.5f))); XMStoreFloat4(&k.eye, eye);
     float back4[4] = {0.115f, 0.115f, 0.13f, 1}; ctx->ClearRenderTargetView(rtv.Get(), back4); ctx->ClearDepthStencilView(dsv.Get(), D3D11_CLEAR_DEPTH, 1, 0); ctx->OMSetRenderTargets(1, rtv.GetAddressOf(), dsv.Get()); D3D11_VIEWPORT vp{0, 0, float(rw), float(rh), 0, 1}; ctx->RSSetViewports(1, &vp); ctx->RSSetState(both.Get());
     ctx->IASetInputLayout(layout.Get()); ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); ctx->VSSetShader(vs.Get(), nullptr, 0); ctx->PSSetShader(ps.Get(), nullptr, 0); ctx->VSSetConstantBuffers(0, 1, knobs.GetAddressOf()); ctx->PSSetConstantBuffers(0, 1, knobs.GetAddressOf()); ctx->PSSetSamplers(0, 1, sampler.GetAddressOf());
-    for (auto& p : parts) { bool glass = p.bucket == 1 || p.bucket == 2; k.kind.x = float(p.bucket); ctx->UpdateSubresource(knobs.Get(), 0, nullptr, &k, 0, 0); ctx->OMSetBlendState(glass ? mix.Get() : nullptr, nullptr, 0xFFFFFFFF); ctx->OMSetDepthStencilState(glass ? look.Get() : nullptr, 0);
+    for (auto& p : parts) { if (p.mesh < s.first || p.mesh - s.first >= s.count) continue; bool glass = p.bucket == 1 || p.bucket == 2; k.kind.x = float(p.bucket); ctx->UpdateSubresource(knobs.Get(), 0, nullptr, &k, 0, 0); ctx->OMSetBlendState(glass ? mix.Get() : nullptr, nullptr, 0xFFFFFFFF); ctx->OMSetDepthStencilState(glass ? look.Get() : nullptr, 0);
         UINT stride = sizeof(iv::Vertex), zero = 0; ctx->IASetVertexBuffers(0, 1, p.v.GetAddressOf(), &stride, &zero); ctx->IASetIndexBuffer(p.i.Get(), DXGI_FORMAT_R16_UINT, 0); ctx->PSSetShaderResources(0, 1, p.tex ? p.tex.GetAddressOf() : white.GetAddressOf()); ctx->DrawIndexed(p.count, 0, 0); }
     ctx->OMSetRenderTargets(0, nullptr, nullptr); D3D11_TEXTURE2D_DESC md; many->GetDesc(&md); if (md.SampleDesc.Count > 1) ctx->ResolveSubresource(one.Get(), 0, many.Get(), 0, DXGI_FORMAT_B8G8R8A8_UNORM); else ctx->CopyResource(one.Get(), many.Get());
     dc->DrawBitmap(oneBitmap.Get(), b.rect(), fade, D2D1_INTERPOLATION_MODE_LINEAR);
