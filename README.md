@@ -18,9 +18,13 @@ What is there so far:
 - a garage: tune how cars drive and what weapons do, and dress Niko, Johnny and Luis
 - the radio, with every station, its songs, hosts, adverts and news
 - saved games: copies to come back to, and changing cash, islands, safehouses and the story
+- Niko's phone, with the texts and people from your save
+- the television and the shows, and the game's internet with all its websites
+- making your own website for the game's internet, in an editor or on www.websitebuilder.com at the tw@ café
+- the story's missions with their cutscenes, and a mission maker; either can be put into the game at the start of a new one
 - installing mods, switching them on and off, putting them in order, comparing, and taking them back out
 
-It has been checked against a real game's files on a Mac, but not used with a real game on Windows yet. [PLAN.md](PLAN.md) has what comes next.
+It has been checked against a real game's files on a Mac. On Windows it has opened a real game, but the newest pages haven't been used with one yet, and missions haven't been played in the game. [PLAN.md](PLAN.md) has what comes next.
 
 ## Build it yourself
 
