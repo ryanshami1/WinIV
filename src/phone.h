@@ -41,7 +41,7 @@ struct PhoneBook {
 
 /// What a save says about the phone. The game's main script keeps all of it among its numbers.
 struct PhoneSave {
-    struct Message { int from; std::vector<int> pieces; int photo = -1; bool read = true; }; std::vector<Message> messages; std::vector<std::string> contacts; int ring = 7, type = 4, theme = 0; bool small = true, tones = true, asleep = false; std::vector<int> rings, themes; std::array<std::array<int, 4>, 7> days{};
+    struct Message { int from; std::vector<int> pieces; int photo = -1; bool read = true; }; std::vector<Message> messages; std::vector<std::string> contacts; int ring = 7, type = 4, theme = 0; bool tiny = true, tones = true, asleep = false; std::vector<int> rings, themes; std::array<std::array<int, 4>, 7> days{};
     static PhoneSave everything(const PhoneBook& b); /* nothing if this isn't a save of the complete edition */ static std::optional<PhoneSave> read(const Data& d);
 };
 
@@ -54,7 +54,7 @@ public:
     struct Noise { enum class Kind { none, key, ring, hush, engaged, hangUp, shutter } kind = Kind::none; int n = 0; };
     Handy(std::shared_ptr<const PhoneBook> b, PhoneSave s, int weekday); std::shared_ptr<const PhoneBook> book; PhoneSave save; std::string number; int today = 0; const Place& here() const { return stack.back(); } size_t depth() const { return stack.size(); }
     /// Lists whose rows have a second line show half as many.
-    bool twice() const { auto p = here().page; return p == Page::texts || p == Page::day || p == Page::options; } int room() const { return twice() ? (save.small ? 3 : 2) : save.small ? 6 : 4; } std::vector<Row> rows() const; /* a page with nothing but words on it */ std::optional<std::string> page() const; const Photo* photo() const; std::string left() const, right() const; std::string body(const PhoneSave::Message& m) const;
+    bool twice() const { auto p = here().page; return p == Page::texts || p == Page::day || p == Page::options; } int room() const { return twice() ? (save.tiny ? 3 : 2) : save.tiny ? 6 : 4; } std::vector<Row> rows() const; /* a page with nothing but words on it */ std::optional<std::string> page() const; const Photo* photo() const; std::string left() const, right() const; std::string body(const PhoneSave::Message& m) const;
     void pick(int i); Noise press(const Press& k);
     /// The whole phone as the game shows it. `tick` counts fifths of a second, for rows that are too long; `runs` says whether there is one.
     Photo draw(int height, int hour, int minute, int tick, const std::optional<Press>& down, bool* runs = nullptr) const;
