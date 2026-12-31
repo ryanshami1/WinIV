@@ -71,6 +71,6 @@ private:
     const Scene* loaded = nullptr; std::vector<Part> parts; std::map<std::string, ComPtr<ID3D11ShaderResourceView>> worn; float scale = 1;
     ComPtr<ID3D11VertexShader> vs; ComPtr<ID3D11PixelShader> ps; ComPtr<ID3D11InputLayout> layout; ComPtr<ID3D11Buffer> knobs, joints; ComPtr<ID3D11SamplerState> sampler; ComPtr<ID3D11RasterizerState> both; ComPtr<ID3D11BlendState> mix; ComPtr<ID3D11DepthStencilState> look; ComPtr<ID3D11ShaderResourceView> white;
     UINT rw = 0, rh = 0; ComPtr<ID3D11Texture2D> many, one, depth; ComPtr<ID3D11RenderTargetView> rtv; ComPtr<ID3D11DepthStencilView> dsv; ComPtr<ID2D1Bitmap1> oneBitmap;
-    void readyStage(); void drawStage(const Take& t); ComPtr<ID3D11VertexShader> stageVs; ComPtr<ID3D11PixelShader> stagePs; ComPtr<ID3D11InputLayout> stageLayout; ComPtr<ID3D11Buffer> shotKnobs, pieceKnobs, alone; ComPtr<ID3D11DepthStencilState> farther, fartherLook; ComPtr<ID3D11RasterizerState> fronts, sides, frontsUp, sidesUp; ComPtr<ID3D11BlendState> over; ComPtr<ID3D11Texture2D> copy; int copyW = 0, copyH = 0;
+    void readyStage(); void drawStage(const Take& t); std::shared_ptr<struct Lighting> lit; ComPtr<ID3D11RenderTargetView> oneTo; ComPtr<ID3D11Texture2D> copy; int copyW = 0, copyH = 0;
 };
 void writePng(const std::filesystem::path& p, int w, int h, const uint8_t* rgba);

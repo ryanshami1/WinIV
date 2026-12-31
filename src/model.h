@@ -6,7 +6,7 @@ namespace iv {
 struct Vec3 { float x = 0, y = 0, z = 0; };
 struct Vertex { Vec3 at, normal{0, 0, 1}; float u = 0, v = 0; uint32_t color = 0xFFFFFFFF; /* how much it follows which bones */ uint8_t weight[4] = {}, bone[4] = {}; };
 /// `bucket` is the game's own order: 0 solid, 1 see-through, 2 decal, 3 cut-out.
-struct Material { std::string shader; int bucket = 0; std::map<uint32_t, std::string> textures; static constexpr uint32_t diffuse = 0x2B5170FD; };
+struct Material { std::string shader; int bucket = 0; std::map<uint32_t, std::string> textures; /* its numbers, four at a time */ std::map<uint32_t, std::array<float, 4>> values; static constexpr uint32_t diffuse = 0x2B5170FD, bump = 0x46B7C64F, spec = 0x608799C6; };
 struct Mesh { std::vector<Vertex> vertices; std::vector<uint16_t> indices; Material material; bool skinned = false; int bone = 0; };
 
 constexpr uint32_t DXT1 = 0x31545844, DXT3 = 0x33545844, DXT5 = 0x35545844;

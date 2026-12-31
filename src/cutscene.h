@@ -21,6 +21,8 @@ struct View { Vec3 eye; Quat turn; float fov = 45; };
 struct Showing { std::shared_ptr<const Thing> thing; std::vector<Matrix> skin; Vec3 at; };
 struct SceneLight { Vec3 at; float range = 1; Vec3 color, aim; float cone = 0; };
 struct Standing { std::shared_ptr<const Thing> thing; std::vector<Matrix> at; bool indoors = false; };
+/// A piece of city with its lamps.
+struct Place { std::vector<Standing> things; LampGrid lamps; };
 
 /// All cutscenes of a game with their sound.
 struct SoundSpan { const Item* file; double from, at, length; };
@@ -32,17 +34,20 @@ struct Play {
     virtual ~Play() = default; Sound sound; virtual double duration() const = 0;
     /// Nothing when the game has no animation for this scene.
     virtual std::optional<View> camera(double t) const = 0; virtual std::vector<Showing> cast(double t) const = 0; virtual std::vector<SceneLight> lights(double t) const = 0; virtual const std::vector<Standing>& city(double t) const = 0; virtual std::string line(double t) const = 0;
+    virtual const LampGrid* lamps(double) const { return nullptr; } std::shared_ptr<const TimeCycle> cycle; std::shared_ptr<const std::vector<Four>> sea; bool roofed(double t, Vec3 eye) const;
 };
+/// The light on what is seen. It remembers the last picture: a cut changes the light at once, walking through a door takes a moment.
+struct Mood { Daylight light; Vec3 sun; float hour = 12, night = 0, lampPower = 1, inside = 0; Weather weather = Weather::clear; bool jumped = true; std::vector<SceneLight> spots; void look(const Play& p, double t, const View& v, float hour, Weather w, float dt); private: std::optional<View> last; Vec3 roofAt{1e9f, 0, 0}; bool roof = false; };
 /// One loaded scene.
 class Cutscene : public Play {
 public:
     /// `stop` can end the loading early; `told` hears what it is at.
     Cutscene(Depot& depot, const SceneInfo& info, const std::atomic<bool>* stop = nullptr, const std::function<void(const std::string&)>& told = nullptr);
     SceneInfo info; std::vector<std::string> missing; double duration() const override { return info.cut.duration(); }
-    std::optional<View> camera(double t) const override; std::vector<Showing> cast(double t) const override; std::vector<SceneLight> lights(double t) const override; const std::vector<Standing>& city(double t) const override; std::string line(double t) const override; bool surrounded = false;
+    std::optional<View> camera(double t) const override; std::vector<Showing> cast(double t) const override; std::vector<SceneLight> lights(double t) const override; const std::vector<Standing>& city(double t) const override; std::string line(double t) const override; const LampGrid* lamps(double t) const override; bool surrounded = false;
     /// Loads the city around it. It may come after the rest, on another thread; nothing else changes.
-    std::vector<std::vector<Standing>> surround(const std::atomic<bool>* stop = nullptr, const std::function<void(double)>& told = nullptr); void show(std::vector<std::vector<Standing>> l) { places = std::move(l); surrounded = true; }
+    std::vector<Place> surround(const std::atomic<bool>* stop = nullptr, const std::function<void(double)>& told = nullptr); void show(std::vector<Place> l) { places = std::move(l); surrounded = true; }
 private:
-    std::pair<size_t, float> section(double t) const; float frame(float f, const Clip* cam) const; const Clip* clip(size_t s, const std::string& n) const; Depot& depot; std::vector<std::map<std::string, Clip>> clips; std::vector<std::vector<Standing>> places; std::vector<size_t> placeOf; std::vector<std::pair<Subtitle, std::string>> words;
+    std::pair<size_t, float> section(double t) const; float frame(float f, const Clip* cam) const; const Clip* clip(size_t s, const std::string& n) const; Depot& depot; std::vector<std::map<std::string, Clip>> clips; std::vector<Place> places; std::vector<size_t> placeOf; std::vector<std::pair<Subtitle, std::string>> words;
 };
 } // namespace iv

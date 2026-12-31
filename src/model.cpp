@@ -57,7 +57,7 @@ std::vector<Material> materials(const Resource& r, size_t d) {
     std::vector<Material> out; auto g = r.ptr(d + 8); if (!g) return out;
     for (size_t s : r.list(*g + 8)) {
         Material m; m.shader = lower(r.str(s + 0x44)); m.bucket = r.v.u8(s + 9); auto p = r.ptr(s + 0x14), ty = r.ptr(s + 0x24), hs = r.ptr(s + 0x34);
-        if (p && ty && hs) for (size_t j = 0; j < std::min<size_t>(r.v.u32(s + 0x1C), 256); j++) if (auto x = r.ptr(*p + 4 * j); x && !r.v.u8(*ty + j)) m.textures[r.v.u32(*hs + 4 * j)] = textureName(r.str(*x + 0x14));
+        if (p && ty && hs) for (size_t j = 0; j < std::min<size_t>(r.v.u32(s + 0x1C), 256); j++) if (auto x = r.ptr(*p + 4 * j)) { uint32_t h = r.v.u32(*hs + 4 * j); if (!r.v.u8(*ty + j)) m.textures[h] = textureName(r.str(*x + 0x14)); else if (*x + 16 <= r.v.size()) m.values[h] = {r.v.f32(*x), r.v.f32(*x + 4), r.v.f32(*x + 8), r.v.f32(*x + 12)}; }
         out.push_back(std::move(m));
     }
     return out;

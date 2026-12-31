@@ -1,6 +1,6 @@
 // WinIV: the city. What stands where, and the models of the things in it, of people and of cars, ready to be drawn.
 #pragma once
-#include "anim.h"
+#include "daylight.h"
 #include <mutex>
 
 namespace iv {
@@ -25,7 +25,7 @@ private:
 
 /// A thing with all its pictures. Its corners stand where they rest, so one matrix for each bone moves everything.
 struct Thing {
-    std::string name; std::vector<Mesh> meshes; /* for each mesh */ std::vector<std::shared_ptr<const Texture>> pictures; std::vector<Vec3> tints; Skeleton bones; Bounds box; uint32_t hours = 0xFFFFFF;
+    std::string name; std::vector<Mesh> meshes; /* for each mesh */ std::vector<std::shared_ptr<const Texture>> pictures, /* fine shape and shine, where it has them */ normals, shines; std::vector<Lamp> lamps; std::vector<Vec3> tints; Skeleton bones; Bounds box; uint32_t hours = 0xFFFFFF;
     bool empty() const { return meshes.empty(); }
 };
 struct Wear { int slot, drawable, texture; }; struct Prop { int place, index; };
@@ -37,8 +37,8 @@ public:
     /// A person, a car or a loose thing by its name.
     std::shared_ptr<const Thing> get(const std::string& name, const std::string& episode, const std::vector<Wear>& wear = {}, const std::vector<int>& paint = {}, const std::vector<Prop>& worn = {});
     std::shared_ptr<const Thing> get(const MapObject& o, const std::string& episode);
-    const World& world(const std::string& episode); std::vector<Vec3> colors;
-    const Item* find(const std::string& file, const std::string& episode) const;
+    const World& world(const std::string& episode); std::shared_ptr<const TimeCycle> cycle(const std::string& episode) const; std::shared_ptr<const std::vector<Four>> sea; std::vector<Vec3> colors;
+    const Item* find(const std::string& file, const std::string& episode) const; std::string loose(const std::string& name) const;
     /// Lets go of everything that was made, which can be a lot. What is still in use stays until it isn't.
     void forget() { std::lock_guard g(lock); things.clear(); shelves.clear(); }
 private:
