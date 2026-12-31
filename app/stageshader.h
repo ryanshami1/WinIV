@@ -7,14 +7,14 @@ cbuffer City : register(b0) {
     float4 skyA;   // power, exposure, azimuth height, azimuth strength
     float4 skyB;   // sun size, sun power, stars, cloud cover
     float4 grid;   // corner x y, cell size, cells per side
-    float4 split;  // shadow distances, texel
+    float4 split;  // shadow distances, texel; the three rings of shadows lie side by side in one picture
     float4 right; float4 up; float4 fwd; float4 more; // more: scene lights, strength of the lamps, traffic lights' clock
     float4 spot[72];
 };
 cbuffer Joints : register(b1) { float4 bone[768]; };
 cbuffer Piece : register(b2) { float4 kind; float4 tint; float4 spec; float4 has; }; // kind: mode, how it moves, bone, special; has: picture, fine shape, shine, see-through
 cbuffer Post : register(b3) { float4 pa; float4 pclose; float4 pdistant; float4 correct; float4 depths; float4 rate; float4 step1; }; // pa: exposure, threshold, grey, bloom
-Texture2D tex : register(t0); Texture2D nm : register(t1); Texture2D sm : register(t2); Texture2D grain : register(t3); Texture2DArray<float> shadows : register(t4); Buffer<float4> lamp : register(t5); Buffer<uint> cells : register(t6); Buffer<float4> glows : register(t7);
+Texture2D tex : register(t0); Texture2D nm : register(t1); Texture2D sm : register(t2); Texture2D grain : register(t3); Texture2D<float> shadows : register(t4); Buffer<float4> lamp : register(t5); Buffer<uint> cells : register(t6); Buffer<float4> glows : register(t7);
 SamplerState wrapS : register(s0); SamplerState clampS : register(s1); SamplerComparisonState shadowS : register(s2);
 static const float3 grey = float3(0.2125, 0.7154, 0.0721);
 
@@ -50,7 +50,7 @@ float3 skyColor(float3 d, bool full) {
 float3 fogged(float3 o, float3 rel) { float l = length(rel), a = saturate((l - fog.x) / (fog.y - fog.x)); a = 1 - exp(-2.6 * a * a - 0.6 * a); float3 d = rel / max(l, 1e-3); d.z = max(d.z, 0.02); return lerp(o, skyColor(normalize(d), false), a); }
 float shadowAt(float3 rel, float3 N) {
     float l = length(rel); if (l > split.z) return 1; int k = l < split.x ? 0 : l < split.y ? 1 : 2; float3 w = rel + N * (k == 0 ? 0.03 : k == 1 ? 0.1 : 0.35); float4 p = mul(shadow[k], float4(w, 1)); float2 u = p.xy * float2(0.5, -0.5) + 0.5; if (any(u < 0.002) || any(u > 0.998)) return 1;
-    float s = 0; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) s += shadows.SampleCmpLevelZero(shadowS, float3(u + float2(x, y) * split.w, k), p.z - 0.0006); return lerp(s / 9, 1, saturate((l - split.z * 0.85) / (split.z * 0.15)));
+    float s = 0; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) s += shadows.SampleCmpLevelZero(shadowS, (u + float2(x + k / split.w, y) * split.w) * float2(1 / 3.0, 1), p.z - 0.0006); return lerp(s / 9, 1, saturate((l - split.z * 0.85) / (split.z * 0.15)));
 }
 bool showing(float code) { int k = int(code / 1000) - 1; float p = fmod(more.z + (k >= 3 ? 12 : 0), 24); return k % 3 == (p < 9 ? 2 : p < 11 ? 1 : 0); }
 float3 streetGlow(float3 rel, float3 N) {
