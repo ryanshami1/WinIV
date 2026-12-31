@@ -59,5 +59,10 @@ struct ModPlan {
 Data packOiv(const std::string& title, const std::string& author, const std::vector<Write>& w);
 
 /// A small reader for the packages' lists. It knows no outside entities, so a list can't pull in other files.
-struct Xml { std::string name, text; std::map<std::string, std::string> with; std::vector<Xml> kids; std::string attr(const char* n) const { auto i = with.find(n); return i == with.end() ? "" : i->second; } static Xml read(const std::string& s); };
+struct Xml { std::string name, text; std::map<std::string, std::string> with; std::vector<Xml> kids;
+    /// Where it stands in the text it was read from: all of it, what is between its tags, and the value of each attribute.
+    size_t from = 0, to = 0, in = 0, out = 0; std::map<std::string, std::pair<size_t, size_t>> spots;
+    std::string attr(const char* n) const { auto i = with.find(n); return i == with.end() ? "" : i->second; } static Xml read(const std::string& s); };
+/// Does a package's <xml> steps. `steps` was read from `list`. Whatever the steps don't touch stays exactly as it was.
+std::string xmlSteps(const std::string& old, const Xml& steps, const std::string& list, std::vector<std::string>& missed);
 } // namespace iv

@@ -12,6 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: cmake -B build -A x64
       - run: cmake --build build --config Release --parallel
+      - run: build/Release/winiv-selfcheck.exe
       # The pages, drawn with made-up things: there is no game here.
       - shell: pwsh
         run: |
