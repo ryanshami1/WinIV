@@ -11,12 +11,13 @@ What is there so far:
 - saving files, PNG pictures, OBJ models and WAV sounds
 - changing things: textures, game text and data files, your own 3D models and sounds, and painting straight on a model
 - watching animations and putting your own in
-- playing the cutscenes in 3D with their sound, subtitles and the city around them, at any time and in any weather, with a free camera, photos and saving as video
+- playing the cutscenes in 3D with their sound, subtitles and the city around them, at any time and in any weather, with a free camera, photos and saving as video, with anyone you like in anyone's part
 - the living city to walk and fly around in, with traffic, people, trains, planes, weather and its sounds
 - making your own scenes there with cars, people, sounds and subtitles, and saving them as video
 - sliders for traffic, people and light, and a map editor to move buildings, take them away and put in your own
 - a garage: tune how cars drive and what weapons do, and dress Niko, Johnny and Luis
 - the radio, with every station, its songs, hosts, adverts and news
+- saved games: copies to come back to, and changing cash, islands, safehouses and the story
 - installing mods, switching them on and off, putting them in order, comparing, and taking them back out
 
 It has been checked against a real game's files on a Mac, but not used with a real game on Windows yet. [PLAN.md](PLAN.md) has what comes next.

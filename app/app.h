@@ -1,5 +1,6 @@
 // WinIV: the window and its pages. Bigger pages have a file of their own.
 #pragma once
+#include "saves.h"
 #include "gpu.h"
 #include "../src/angles.h"
 #include "../src/ears.h"
@@ -139,7 +140,7 @@ struct Outing { std::shared_ptr<Reel> from; std::shared_ptr<iv::Town> town; std:
 
 class App {
 public:
-    enum class Page { start, files, scenes, city, garage, radio, mods };
+    enum class Page { start, files, scenes, city, garage, radio, saves, mods };
     HWND hwnd = nullptr; std::unique_ptr<Gpu> gpu; float w = 1280, h = 800, scale = 1; bool direct = false, calm = false, /* no sound and nothing written down, for the tour */ silent = false;
     std::shared_ptr<iv::Library> lib; Page page = Page::start; int kind = -1; std::string archive; std::wstring search; std::vector<size_t> shown; size_t item = SIZE_MAX; std::shared_ptr<Content> content; Camera camera; int picture = 0, chosen = -1; Speaker speaker;
     std::wstring notice; bool busy = false, opening = false; std::string trouble; Reader reader = readItem;
@@ -158,6 +159,10 @@ public:
     /// Which of the models in the open file is meant, or nothing when that isn't clear.
     std::optional<size_t> chosenPart() { auto& p = content->model.model.parts; if (part >= 0 && size_t(part) < p.size()) return size_t(part); if (std::count_if(p.begin(), p.end(), [](auto& x) { return x.own; }) == 1) for (size_t i = 0; i < p.size(); i++) if (p[i].own) return i; return {}; }
     void slider(Box b, float value, std::function<void(float)> set) { value = std::clamp(value, 0.f, 1.f); gpu->fill({b.x, b.y + b.h / 2 - 2, b.w, 4}, 0xFFFFFF, 0.2f); gpu->fill({b.x, b.y + b.h / 2 - 2, b.w * value, 4}, 0x3D7BFF); gpu->fill({b.x + b.w * value - 4, b.y + b.h / 2 - 9, 8, 18}, 0xFFFFFF); Hit m; m.b = {b.x - 6, b.y, b.w + 12, b.h}; auto go = [b, set](float x) { set(std::clamp((x - b.x) / b.w, 0.f, 1.f)); }; m.press = [this, go] { go(mx); }; m.drag = [go](float, float, float x, float) { go(x); }; hits.push_back(m); }
+    // Saved games (saves.cpp) ----------------------------------------------------
+    struct Editing { iv::SaveShelf::Slot slot; std::shared_ptr<iv::SaveEditor> editor; std::vector<std::pair<iv::SaveEditor::Mission, std::vector<int>>> goals; std::map<int, std::string> names; std::wstring cash, sought, trouble; iv::SaveEditor::Change want; Scroll scroll; };
+    struct Desk { std::shared_ptr<iv::Library> of; bool reading = false, read = false, busy = false, automatic = false; iv::Save::Names names; std::vector<iv::SaveShelf::Slot> games; std::vector<iv::SaveShelf::Copy> copies; std::wstring said, name; /* the copy that gets another name */ fs::path naming; float scroll = 0; std::shared_ptr<Editing> edit; /* where the saves and the copies are, if not in the usual places */ std::vector<fs::path> slots; fs::path home; } desk;
+    static std::vector<fs::path> saveFolders(); std::shared_ptr<iv::SaveShelf> saveShelf() const; void recycle(const fs::path& p) const; void readSaves(); void workSaves(const std::wstring& doing, std::function<std::wstring(const iv::SaveShelf&)> f); void keepName(); void editSave(const iv::SaveShelf::Slot& s); iv::SaveEditor::Change wanted() const; void savesPage(float x0); void savePage(float x0); void keepSaves();
     // The cutscenes (film.cpp) ---------------------------------------------------
     std::shared_ptr<Reel> reel; bool reelBusy = false, full = false; int tale = -1; std::wstring sought, foundFor; std::vector<size_t> found; Scroll reelScroll; size_t scene = 0, scenes = 0; std::shared_ptr<Movie> movie; std::unique_ptr<Film> film; fs::path filmTo; Box lastView; float seenX = 0, seenY = 0; double stirred = 0;
     void readReel(); void siftReel(); void closeMovie(); void openScene(size_t n); void begin(std::shared_ptr<Movie> m, std::shared_ptr<iv::Play> p); void seekMovie(double t); void runMovie(bool on); void fly(bool on); Take takeAt(double t, bool still = false); float hour = 12; int weather = 0; double filmFrom = 0, filmEnd = 0; void photo(); void photo(const Take& k, const std::wstring& name); static void fillTake(Take& k, const iv::Play& p, iv::Mood& mood, double t, float at, int sky); void startFilm(const fs::path& to); void stepFilm(); void scenesPage(float x0); void setFull(bool on); void sceneKey(WPARAM k);
@@ -205,7 +210,7 @@ public:
         hits.clear(); moving = false; gpu->begin(scale); float t = calm ? 1 : std::min(1.0f, float(now() - since) / 0.45f), ease = 1 - std::pow(1 - t, 4.0f); gpu->fade = 1;
         // The radio keeps the bottom of every page, except where it fills the page or a picture fills the screen.
         bool bar = lib && air.on && !full && !(page == Page::radio && air.open); if (bar) h -= barHeight;
-        if (!lib) setup(); else { header(); gpu->fade = ease; float dx = (1 - ease) * 70; if (page == Page::start) startPage(28 + dx); else if (page == Page::mods) modsPage(28 + dx); else if (page == Page::scenes) scenesPage(28 + dx); else if (page == Page::city) cityPage(28 + dx); else if (page == Page::garage) garagePage(28 + dx); else if (page == Page::radio) radioPage(28 + dx); else filesPage(28 + dx); gpu->fade = 1; } if (bar) { radioBar(); h += barHeight; }
+        if (!lib) setup(); else { header(); gpu->fade = ease; float dx = (1 - ease) * 70; if (page == Page::start) startPage(28 + dx); else if (page == Page::mods) modsPage(28 + dx); else if (page == Page::scenes) scenesPage(28 + dx); else if (page == Page::city) cityPage(28 + dx); else if (page == Page::garage) garagePage(28 + dx); else if (page == Page::radio) radioPage(28 + dx); else if (page == Page::saves) savesPage(28 + dx); else filesPage(28 + dx); gpu->fade = 1; } if (bar) { radioBar(); h += barHeight; }
         if (!notice.empty()) { float x = gpu->width(notice, 13) + 28; Box b{w - x - 28, 32, x, 32}; gpu->fill(b, look::cobalt); gpu->text(notice, b, 13, 0xFFFFFF, 1, 400, 1); tap(b, [this] { notice.clear(); }); }
         moving = moving || t < 1 || busy || opening || speaker.playing(); return gpu->end();
     }
@@ -217,7 +222,7 @@ public:
     }
     /// The names of the pages, a little smaller where the window is narrow.
     void header() {
-        static const std::pair<Page, const wchar_t*> pages[] = {{Page::start, L"start"}, {Page::files, L"files"}, {Page::scenes, L"cutscenes"}, {Page::city, L"city"}, {Page::garage, L"garage"}, {Page::radio, L"radio"}, {Page::mods, L"mods"}}; gpu->logo({28, 26, 40, 40}, true); float x = 90, size = 40, gap = 36, need = -gap; for (auto& [p, n] : pages) need += gpu->width(n, size, 200) + gap; float room = w - x - 28, k = std::clamp(room / std::max(1.f, need), 0.5f, 1.f); size = std::floor(size * k); gap *= k;
+        static const std::pair<Page, const wchar_t*> pages[] = {{Page::start, L"start"}, {Page::files, L"files"}, {Page::scenes, L"cutscenes"}, {Page::city, L"city"}, {Page::garage, L"garage"}, {Page::radio, L"radio"}, {Page::saves, L"saves"}, {Page::mods, L"mods"}}; gpu->logo({28, 26, 40, 40}, true); float x = 90, size = 40, gap = 36, need = -gap; for (auto& [p, n] : pages) need += gpu->width(n, size, 200) + gap; float room = w - x - 28, k = std::clamp(room / std::max(1.f, need), 0.5f, 1.f); size = std::floor(size * k); gap *= k;
         for (auto& [p, n] : pages) { float a = gpu->width(n, size, 200); Box b{x, 14, a + 4, 60}; gpu->text(n, b, size, 0xFFFFFF, page == p ? 1 : over(b) ? 0.7f : 0.4f, 200); tap(b, [this, q = p] { go(q); }); x += a + gap; }
     }
     void startPage(float x0) {
@@ -292,7 +297,7 @@ public:
     void up() { held = nullptr; if (auto r = released) { released = nullptr; r(); } if (!armed || !pressed.has(mx, my)) { armed = false; return; } armed = false; for (size_t i = hits.size(); i-- > 0;) if (hits[i].b.has(mx, my) && hits[i].click) { auto c = hits[i].click; c(); return; } }
     void twice() { for (size_t i = hits.size(); i-- > 0;) if (hits[i].b.has(mx, my)) { if (hits[i].twice) { auto c = hits[i].twice; c(); } else { down(); } return; } }
     void wheel(float n) { for (size_t i = hits.size(); i-- > 0;) if (hits[i].b.has(mx, my) && hits[i].wheel) { auto c = hits[i].wheel; c(n); return; } }
-    void type(wchar_t c) { if (!lib || paint || coming) return; if (typing) { if (c == 27 || c == 13) typing = nullptr; else if (c == 8) { if (!typing->empty()) typing->pop_back(); } else if (c >= 32 && c != 127 && typing->size() < 80) *typing += c; return; } if (page == Page::mods || page == Page::scenes || page == Page::city || page == Page::garage || page == Page::radio) return; if (c == L' ' && page == Page::files && content && content->what == What::clips && search.empty()) return; if (c == 27) { search.clear(); sift(); return; } if (c == 8) { if (!search.empty()) { search.pop_back(); sift(); } return; } if (c < 32 || c == 127) return; if (page != Page::files) go(Page::files); search += c; sift(); }
+    void type(wchar_t c) { if (!lib || paint || coming) return; if (typing) { if (c == 27 || c == 13) typing = nullptr; else if (c == 8) { if (!typing->empty()) typing->pop_back(); } else if (c >= 32 && c != 127 && typing->size() < 80) *typing += c; return; } if (page == Page::mods || page == Page::scenes || page == Page::city || page == Page::garage || page == Page::radio || page == Page::saves) return; if (c == L' ' && page == Page::files && content && content->what == What::clips && search.empty()) return; if (c == 27) { search.clear(); sift(); return; } if (c == 8) { if (!search.empty()) { search.pop_back(); sift(); } return; } if (c < 32 || c == 127) return; if (page != Page::files) go(Page::files); search += c; sift(); }
     void key(WPARAM k) {
         if (paint) { if (k == 'Z' && GetKeyState(VK_CONTROL) < 0) paint->easel.undo(); return; } if (coming) return; if (page == Page::scenes) { sceneKey(k); return; } if (page == Page::city) { cityKey(k); return; } if (k == VK_SPACE && !typing && page == Page::files && content && (content->what == What::clips || content->what == What::effects)) { run = !run; ticked = now(); return; }
         if (!lib || page != Page::files) return; if (GetKeyState(VK_CONTROL) < 0 && k == 'V') { if (IsClipboardFormatAvailable(CF_UNICODETEXT) && OpenClipboard(hwnd)) { if (auto d = GetClipboardData(CF_UNICODETEXT)) if (auto p = static_cast<const wchar_t*>(GlobalLock(d))) { for (; *p && search.size() < 200; p++) if (*p >= 32) search += *p; GlobalUnlock(d); } CloseClipboard(); sift(); } return; }
