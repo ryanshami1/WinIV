@@ -37,7 +37,7 @@ public:
     std::optional<float> water(Vec3 p) const; const Ground* ground() const { return floor.get(); } const Roads& roads() const { return streets; }
 
     // Everything as it is now.
-    double duration() const override { return 0; } std::optional<View> camera(double) const override { return view(); } std::vector<Showing> cast(double) const override; std::vector<SceneLight> lights(double) const override; const std::vector<Standing>& city(double) const override; std::string line(double) const override { return ""; } const LampGrid* lamps(double) const override; std::vector<Glow> beams(double) const override;
+    double duration() const override { return 0; } std::optional<View> camera(double) const override { return view(); } std::vector<Showing> cast(double) const override; std::vector<SceneLight> lights(double) const override; const std::vector<Standing>& city(double) const override; std::string line(double) const override { return ""; } const LampGrid* lamps(double) const override; std::vector<Glow> beams(double) const override; Cloud effects(double, const View& v, Weather w, float dt) const override;
 
     enum class Sort { car, bike, boat, train, heli, plane }; Sort sort(const std::string& model) const;
     struct Car { Look look; Vec3 at; float yaw = 0, pitch = 0, roll = 0, speed = 0; std::vector<Roads::Way> ways; int i = 1, link = -1, lane = 0; float spin = 0, steer = 0, waited = 0, push = 0; bool loop = false, done = false; float top = 12, braking = 0, stood = 0; std::optional<Look> driver; Sort sort = Sort::car; std::optional<Vec3> home, goal; Vec3 vel; float floor = 0; int id = 0; /* it has run into someone going the same way: drop back, or take no notice of who does */ bool yields = false; int over = 0; float turned() const { return sort == Sort::plane ? yaw - 3.14159265f : yaw; } };
@@ -54,6 +54,6 @@ private:
     std::shared_ptr<const Place> place; std::shared_ptr<const Ground> floor; std::optional<Vec3> loadedAt, floorAt, parkedAt; bool filled = false, loading = false, dropWanted = false; double clock = 0, checked = 0, lastBoat = 0; float fall = 0, nextAir = 4; std::string trouble; int ids = 0;
     // What the other threads do.
     struct Fresh { std::shared_ptr<const Place> place; std::shared_ptr<const Ground> floor; Vec3 at; bool ready = false; std::string wrong; }; Fresh fresh; mutable std::mutex lock; mutable std::condition_variable bell; mutable std::deque<std::function<void()>> jobs; std::vector<std::thread> crew; std::atomic<bool> stop{false}; mutable int busy = 0;
-    mutable std::map<std::string, std::shared_ptr<const Figure>> figures; mutable std::set<std::string> asked; mutable std::map<std::string, std::shared_ptr<const Clip>> clips; mutable std::map<std::string, std::vector<Matrix>> sat;
+    mutable std::map<std::string, std::shared_ptr<const Figure>> figures; mutable std::set<std::string> asked; mutable std::map<std::string, std::shared_ptr<const Clip>> clips; mutable std::map<std::string, std::vector<Matrix>> sat; mutable Rain rain; mutable double fell = 0;
 };
 } // namespace iv

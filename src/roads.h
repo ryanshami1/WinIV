@@ -1,10 +1,8 @@
 // WinIV: the streets. Where cars and boats can go, when the lights change, who lives where, and the ground under everything.
 #pragma once
 #include "cutscene.h"
-#include <random>
 
 namespace iv {
-using Dice = std::mt19937; float between(Dice& d, float a, float b); int pick(Dice& d, int n);
 
 /// The game's own map of its streets: points joined by links that know their lanes and traffic lights.
 class Roads {

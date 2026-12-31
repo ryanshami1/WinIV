@@ -1,4 +1,5 @@
-#include "cutscene.h"
+#include "roads.h"
+#include <chrono>
 #include <algorithm>
 #include <cmath>
 #include <sstream>
@@ -68,6 +69,20 @@ std::vector<SceneLight> Cutscene::lights(double t) const {
 std::string Cutscene::line(double t) const { std::string o; for (auto& [s, w] : words) if (s.start <= t && t < s.start + s.length) o = w; return o; }
 const std::vector<Standing>& Cutscene::city(double t) const { static const std::vector<Standing> none; /* another thread may still be at it */ if (!surrounded) return none; auto i = section(t).first; return i < placeOf.size() && placeOf[i] < places.size() ? places[placeOf[i]].things : none; }
 const LampGrid* Cutscene::lamps(double t) const { if (!surrounded) return nullptr; auto i = section(t).first; return i < placeOf.size() && placeOf[i] < places.size() ? &places[placeOf[i]].lamps : nullptr; }
+/// Where an effect sits: on a bone of someone in the scene, or in the scene itself.
+std::optional<Matrix> Cutscene::holder(const CutEffect& e, size_t i, float f) const {
+    auto& s = info.cut.sections[i]; Matrix own = place(e.at, around({0, 0, 1}, e.turn.z) * around({0, 1, 0}, e.turn.y) * around({1, 0, 0}, e.turn.x)), w = place(s.offset, {}); auto m = std::find_if(s.models.begin(), s.models.end(), [&](auto& x) { return x.id == e.model; }); const Clip* c = m == s.models.end() ? nullptr : clip(i, m->anim); if (!c) { if (e.model < 0) return w * own; return {}; }
+    auto pick = [&](auto& map) { auto k = map.find(m->id); return k == map.end() ? std::decay_t<decltype(map.begin()->second)>{} : k->second; }; auto thing = depot.get(m->model, info.episode, pick(s.wear), pick(s.paint), pick(s.worn)); if (auto p = c->vector(f, track::moverPosition)) w = w * place(*p, c->rotation(f, track::moverRotation).value_or(Quat{})); auto& b = thing->bones; if (b.bones.empty()) return w * place(c->vector(f, track::position).value_or(Vec3{}), c->rotation(f, track::rotation).value_or(Quat{})) * own;
+    size_t n = 0; for (size_t k = 0; k < b.bones.size(); k++) if (b.bones[k].id == e.bone) { n = k; break; } return w * b.pose({c}, f)[n] * own;
+}
+/// Jumping to another moment works out how far each effect has got by then.
+Cloud Cutscene::effects(double t, const View& v, Weather weather, float) const {
+    auto& all = depot.effects(); double dt = t - ran; ran = t; if (dt < 0 || dt > 0.5) runs.clear(); auto [now, g] = section(t); auto& secs = info.cut.sections; float f = frame(g, clip(now, secs[now].camera)); size_t id = 0;
+    for (size_t s = 0; s < secs.size(); s++) for (auto& e : secs[s].effects) { size_t i = id++; if (t < e.start || t >= std::max(e.start, e.end) + 12) { runs.erase(i); continue; } auto r = runs.find(i); bool fresh = r == runs.end(); std::optional<Matrix> w; if (s == now) w = holder(e, s, f); if (fresh) { auto x = w ? all.find(e.name, info.episode) : nullptr; if (!x) continue; r = runs.emplace(i, Playing(x, *w, uint32_t(i * 7919 + 3))).first; } auto& p = r->second; if (w) p.world = *w;
+        p.on = !p.effect->loops || t <= std::max(e.end, e.start + 0.04); if (!fresh) p.step(float(dt)); else { float gone = float(t - e.start), late = float(std::max(0., t - std::max(e.start + 0.04, e.end))); if (p.effect->loops && late > 0) { p.on = true; p.step(std::min(gone - late, 6.f)); p.on = false; p.step(late); } else p.step(std::min(gone, 8.f)); } }
+    std::vector<Speck> l; for (auto& [i, p] : runs) p.show(v.eye, l); std::vector<Dot> drops;
+    if (Rain::amount(weather) > 0 && surrounded && now < placeOf.size() && placeOf[now] < places.size()) { size_t p = placeOf[now]; auto k = grounds.find(p); if (k == grounds.end()) { auto* things = &places[p].things; Vec3 eye = v.eye; k = grounds.emplace(p, std::async(std::launch::async, [things, eye] { return std::shared_ptr<const Ground>(std::make_shared<Ground>(*things, eye)); }).share()).first; } if (k->second.wait_for(std::chrono::seconds(0)) == std::future_status::ready) { auto q = k->second.get(); drops = rain.dots(v.eye, t, weather, [&](Vec3 a) { return q->below(a, 200); }, q.get()); } } return cloud(std::move(l), drops);
+}
 Place placeAround(Depot& depot, const std::string& episode, const std::vector<Vec3>& eyes, float radius, float farthest, const World::Gone& gone, const std::atomic<bool>* stop, const std::function<void(double)>& told) {
     std::map<std::pair<std::string, bool>, std::pair<const MapObject*, std::vector<Matrix>>> groups; for (auto& i : depot.world(episode).around(eyes, radius, farthest, gone)) { auto& g = groups[{i.object->name, i.indoors}]; g.first = i.object; g.second.push_back(i.at); } std::vector<Standing> here(groups.size()); std::vector<std::pair<bool, std::pair<const MapObject*, std::vector<Matrix>>*>> jobs; for (auto& [n, g] : groups) jobs.push_back({n.second, &g}); std::atomic<size_t> done{0};
         together(jobs.size(), [&](size_t i) { if (stop && *stop) return; auto t = depot.get(*jobs[i].second->first, episode); if (!t->empty()) here[i] = {t, std::move(jobs[i].second->second), jobs[i].first}; if (size_t n = ++done; told && n % 50 == 0) told(double(n) / double(jobs.size())); }); here.erase(std::remove_if(here.begin(), here.end(), [](auto& x) { return !x.thing; }), here.end()); std::vector<Glow> lit; for (auto& x : here) for (auto& l : x.thing->lamps) for (auto& m : x.at) lit.push_back(Glow::of(l, m, x.indoors)); Vec3 mid; for (auto& e : eyes) mid = mid + e * (1 / float(eyes.size())); return {std::move(here), LampGrid(std::move(lit), mid)};

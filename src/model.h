@@ -23,7 +23,7 @@ using Textures = std::map<uint32_t, Texture>;
 /// A rotation and a place, as three rows of four.
 struct Matrix { float m[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}}; Vec3 point(Vec3 p) const; Vec3 turn(Vec3 p) const; Matrix operator*(const Matrix& b) const; };
 
-Textures textures(const Resource& r, size_t at = 0);
+Textures textures(const Resource& r, size_t at = 0); std::optional<Texture> texture(const Resource& r, size_t at);
 Textures embedded(const Resource& r, size_t drawable);
 /// `level` 1 and up ask for a simpler shape, for things far away.
 std::vector<Mesh> meshes(const Resource& r, size_t drawable, const std::vector<Material>& inherit = {}, int level = 0);

@@ -7,7 +7,7 @@
 #include <wrl/client.h>
 
 /// A moment to draw. `still` takes the exposure straight to where it would end up; `dt` is how long the last picture was up.
-struct Take { iv::View view; std::vector<iv::Showing> cast; const std::vector<iv::Standing>* city = nullptr; const iv::LampGrid* lamps = nullptr; std::shared_ptr<const std::vector<iv::Four>> sea; iv::Mood mood; std::vector<iv::Glow> beams; float drift = 0, dt = 1 / 30.f; bool still = false; };
+struct Take { iv::View view; std::vector<iv::Showing> cast; const std::vector<iv::Standing>* city = nullptr; const iv::LampGrid* lamps = nullptr; std::shared_ptr<const std::vector<iv::Four>> sea; iv::Mood mood; std::vector<iv::Glow> beams; iv::Cloud smoke; float drift = 0, dt = 1 / 30.f; bool still = false; };
 /// Everything of a scene that is on the graphics card. Any thread may add to it, so that nothing has to wait while a scene plays.
 class Stock {
 public:
@@ -18,7 +18,8 @@ public:
     std::shared_ptr<const Pieces> get(const std::shared_ptr<const iv::Thing>& t); Ref<ID3D11Buffer> crowd(const iv::Standing& s); Lights lights(const iv::LampGrid* g); Ref<ID3D11Buffer> sea(const std::shared_ptr<const std::vector<iv::Four>>& s); void prepare(const iv::Place& p);
     /// A place that is no longer shown, and then everything only it needed.
     void drop(const iv::Place& p); void tidy(iv::Depot& d);
+    See skin(const std::shared_ptr<const iv::Texture>& t);
 private:
-    See skin(const std::shared_ptr<const iv::Texture>& t); See row(const void* d, size_t bytes, UINT n, DXGI_FORMAT f); Ref<ID3D11Device> dev; std::mutex lock;
+    See row(const void* d, size_t bytes, UINT n, DXGI_FORMAT f); Ref<ID3D11Device> dev; std::mutex lock;
     std::unordered_map<const iv::Thing*, std::pair<std::shared_ptr<const iv::Thing>, std::shared_ptr<const Pieces>>> pieces; std::unordered_map<const iv::Texture*, std::pair<std::shared_ptr<const iv::Texture>, See>> skins; std::unordered_map<const iv::Standing*, Ref<ID3D11Buffer>> crowds; std::unordered_map<const iv::LampGrid*, Lights> grids; std::pair<std::shared_ptr<const std::vector<iv::Four>>, Ref<ID3D11Buffer>> wet;
 };

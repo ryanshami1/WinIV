@@ -1,6 +1,7 @@
 // WinIV: the city. What stands where, and the models of the things in it, of people and of cars, ready to be drawn.
 #pragma once
 #include "daylight.h"
+#include "effects.h"
 #include <mutex>
 
 namespace iv {
@@ -41,6 +42,8 @@ public:
     std::shared_ptr<const Thing> get(const MapObject& o, const std::string& episode);
     const World& world(const std::string& episode); std::shared_ptr<const TimeCycle> cycle(const std::string& episode) const; std::shared_ptr<const std::vector<Four>> sea; std::vector<Vec3> colors;
     const Item* find(const std::string& file, const std::string& episode) const; std::string loose(const std::string& name) const;
+    /// The game's smoke, fire and the like. Read when it is first asked for.
+    const Effects& effects();
     /// Lets go of everything that was made, which can be a lot. What is still in use stays until it isn't.
     void forget() { std::lock_guard g(lock); things.clear(); shelves.clear(); }
     /// Lets go of what nobody else holds any more.
@@ -50,6 +53,6 @@ private:
     std::shared_ptr<const Shelf> shelf(const Item* i); static Shelf shelved(Textures t); void add(Thing& t, std::vector<Mesh> m, const Look& look, const std::vector<Vec3>& paint = {}) const;
     void person(Thing& t, const std::string& n, const Item& f, const std::string& e, const std::vector<Wear>& wear, const std::vector<Prop>& worn, int level); void player(Thing& t, const std::string& e, const std::vector<Wear>& wear); void car(Thing& t, const std::string& n, const Item& f, const std::string& e, const std::vector<int>& paint, int level);
     std::shared_ptr<const Thing> kept(const std::string& key, const std::function<void(Thing&)>& make);
-    std::mutex lock; std::map<std::string, std::shared_ptr<const Thing>> things; std::map<const Item*, std::shared_ptr<const Shelf>> shelves; std::map<std::string, std::unique_ptr<World>> worlds; std::unordered_map<std::string, const Item*> files; std::map<std::string, std::map<std::string, const Item*>> wardrobe;
+    std::mutex lock; std::map<std::string, std::shared_ptr<const Thing>> things; std::map<const Item*, std::shared_ptr<const Shelf>> shelves; std::map<std::string, std::unique_ptr<World>> worlds; std::once_flag fxOnce; std::unique_ptr<Effects> fx; std::unordered_map<std::string, const Item*> files; std::map<std::string, std::map<std::string, const Item*>> wardrobe;
 };
 } // namespace iv

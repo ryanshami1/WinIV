@@ -3,8 +3,10 @@
 #include "more.h"
 #include "world.h"
 #include <atomic>
+#include <future>
 
 namespace iv {
+class Ground;
 struct CutModel { int id = 0; std::string model, anim, face; };
 /// What plays, when, and on whose body. The place and turn are from that bone.
 struct CutEffect { std::string name; int model = -1, bone = 0; double start = 0, end = 0; Vec3 at, turn; };
@@ -35,7 +37,7 @@ struct Play {
     virtual ~Play() = default; Sound sound; virtual double duration() const = 0;
     /// Nothing when the game has no animation for this scene.
     virtual std::optional<View> camera(double t) const = 0; virtual std::vector<Showing> cast(double t) const = 0; virtual std::vector<SceneLight> lights(double t) const = 0; virtual const std::vector<Standing>& city(double t) const = 0; virtual std::string line(double t) const = 0;
-    virtual const LampGrid* lamps(double) const { return nullptr; } /* small lights that move, like those of cars */ virtual std::vector<Glow> beams(double) const { return {}; } std::shared_ptr<const TimeCycle> cycle; std::shared_ptr<const std::vector<Four>> sea; bool roofed(double t, Vec3 eye) const;
+    virtual const LampGrid* lamps(double) const { return nullptr; } /* small lights that move, like those of cars */ virtual std::vector<Glow> beams(double) const { return {}; } /* smoke, fire and rain. `dt` is how long the last picture was up */ virtual Cloud effects(double, const View&, Weather, float /*dt*/) const { return {}; } std::shared_ptr<const TimeCycle> cycle; std::shared_ptr<const std::vector<Four>> sea; bool roofed(double t, Vec3 eye) const;
 };
 /// The light on what is seen. It remembers the last picture: a cut changes the light at once, walking through a door takes a moment.
 struct Mood { Daylight light; Vec3 sun; float hour = 12, night = 0, lampPower = 1, inside = 0; Weather weather = Weather::clear; bool jumped = true; std::vector<SceneLight> spots; void look(const Play& p, double t, const View& v, float hour, Weather w, float dt); private: std::optional<View> last; Vec3 roofAt{1e9f, 0, 0}; bool roof = false; };
@@ -45,10 +47,11 @@ public:
     /// `stop` can end the loading early; `told` hears what it is at.
     Cutscene(Depot& depot, const SceneInfo& info, const std::atomic<bool>* stop = nullptr, const std::function<void(const std::string&)>& told = nullptr);
     SceneInfo info; std::vector<std::string> missing; double duration() const override { return info.cut.duration(); }
-    std::optional<View> camera(double t) const override; std::vector<Showing> cast(double t) const override; std::vector<SceneLight> lights(double t) const override; const std::vector<Standing>& city(double t) const override; std::string line(double t) const override; const LampGrid* lamps(double t) const override; bool surrounded = false;
+    std::optional<View> camera(double t) const override; std::vector<Showing> cast(double t) const override; std::vector<SceneLight> lights(double t) const override; const std::vector<Standing>& city(double t) const override; std::string line(double t) const override; const LampGrid* lamps(double t) const override; Cloud effects(double t, const View& v, Weather w, float dt) const override; bool surrounded = false;
     /// Loads the city around it. It may come after the rest, on another thread; nothing else changes.
     std::vector<Place> surround(const std::atomic<bool>* stop = nullptr, const std::function<void(double)>& told = nullptr); void show(std::vector<Place> l) { places = std::move(l); surrounded = true; }
 private:
     std::pair<size_t, float> section(double t) const; float frame(float f, const Clip* cam) const; const Clip* clip(size_t s, const std::string& n) const; Depot& depot; std::vector<std::map<std::string, Clip>> clips; std::vector<Place> places; std::vector<size_t> placeOf; std::vector<std::pair<Subtitle, std::string>> words;
+    std::optional<Matrix> holder(const CutEffect& e, size_t s, float f) const; mutable std::map<size_t, Playing> runs; mutable double ran = -1; mutable Rain rain; mutable std::map<size_t, std::shared_future<std::shared_ptr<const Ground>>> grounds;
 };
 } // namespace iv

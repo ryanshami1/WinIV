@@ -86,7 +86,7 @@ std::optional<float> Town::water(Vec3 p) const { if (!Play::sea) return {}; auto
 
 // The city around the camera ---------------------------------------------------------
 void Town::stream() {
-    { std::lock_guard g(lock); if (!fresh.wrong.empty()) { trouble = fresh.wrong; fresh.wrong.clear(); } if (fresh.ready) { fresh.ready = false; loading = false; auto old = place; place = fresh.place; bool moved = fresh.floor != floor; floor = fresh.floor; loadedAt = fresh.at; if (moved) floorAt = fresh.at; fresh.place.reset(); fresh.floor.reset(); if (old && hooks.gone) hooks.gone(*old); old.reset();
+    { std::lock_guard g(lock); if (!fresh.wrong.empty()) { trouble = fresh.wrong; fresh.wrong.clear(); } if (fresh.ready) { fresh.ready = false; loading = false; auto old = place; place = fresh.place; bool moved = fresh.floor != floor; floor = fresh.floor; parkedAt.reset(); loadedAt = fresh.at; if (moved) floorAt = fresh.at; fresh.place.reset(); fresh.floor.reset(); if (old && hooks.gone) hooks.gone(*old); old.reset();
         // What was only in the old place can go.
         jobs.push_back([this] { if (hooks.tidy) hooks.tidy(); else depot.tidy(); }); busy++; bell.notify_one(); } }
     if (dropWanted && floor && apart(floor->middle, eye) < 60) { dropWanted = false; drop(); } if (loading || (loadedAt && apart(*loadedAt, eye) < 28)) return;
@@ -95,6 +95,8 @@ void Town::stream() {
 bool Town::settled() { std::lock_guard g(lock); return !loading && !busy && !fresh.ready && loadedAt && apart(*loadedAt, eye) < 28; }
 const std::vector<Standing>& Town::city(double) const { static const std::vector<Standing> none; return place ? place->things : none; }
 const LampGrid* Town::lamps(double) const { return place ? &place->lamps : nullptr; }
+
+Cloud Town::effects(double, const View& v, Weather w, float dt) const { fell += dt; std::vector<Dot> drops; if (floor && apart(floor->middle, v.eye) < 140) { auto g = floor; drops = rain.dots(v.eye, fell, w, [&](Vec3 p) { return g->below(p, 200); }, g.get()); } return cloud({}, drops); }
 
 // Who and what -----------------------------------------------------------------------
 Town::Sort Town::sort(const std::string& m) const { auto i = kinds.find(lower(m)); return i == kinds.end() ? Sort::car : i->second.sort; }
@@ -195,7 +197,7 @@ void Town::fill() {
             auto off = pavement(q, Roads::right(d) * side); if (!off) continue; Vec3 p = q + Roads::right(d) * (side * *off); auto z = g.below({p.x, p.y, q.z + 1.6f}, 3); if (!z) continue; p.z = *z; if (std::any_of(walkers.begin(), walkers.end(), [&](auto& w) { return apart(w.at, p) < 1; })) continue; bool run = !pick(dice, 18); Walker w; w.look = *t; w.at = p; w.yaw = yawOf(d); w.link = l; w.from = r.links[size_t(l)].from; w.to = r.links[size_t(l)].to; w.side = side; w.off = w.want = *off; w.act = run ? "run" : "walk"; if (!run) w.above = std::vector<std::string>{"", "", "", "", "", "phone", "text"}[size_t(pick(dice, 7))]; w.age = between(dice, 0, 20); walkers.push_back(w); } }
     // Cars parked at the kerb, in the game's own spaces.
     if (parkedAt && apart(*parkedAt, eye) <= 25) return; parkedAt = eye; auto old = std::move(parked); parked.clear(); std::vector<const Parking*> l; for (auto& p : depot.world(episode).parking) if (apart(p.at, eye) < 170) l.push_back(&p); std::sort(l.begin(), l.end(), [&](auto a, auto b) { return apart(a->at, eye) < apart(b->at, eye); }); if (l.size() > 84) l.resize(84);
-    for (auto s : l) { auto o = std::find_if(old.begin(), old.end(), [&](auto& q) { return level(q.at - s->at) < 0.5f; }); if (o != old.end()) { parked.push_back(*o); continue; } if (int(std::abs(s->at.x) * 7 + std::abs(s->at.y) * 3) % 9 == 0) continue; bool own = s->model && s->model != 0xFFFFFFFF; auto m = models.find(s->model); if (own && m == models.end()) continue; if (r.lane(s->at, nullptr, 1.9f)) continue; Look t; if (own) t = {'c', m->second, episode, {}, 0}; else { std::vector<const Look*> q; for (auto& c : carPool) if (c.model != "taxi" && c.model != "police" && sort(c.model) == Sort::car) q.push_back(&c); t = q.empty() ? newCar(true) : *any(dice, q); } Vec3 p = s->at; if (auto z = under(p)) p.z = *z; parked.push_back({p, s->way, t}); }
+    for (auto s : l) { auto o = std::find_if(old.begin(), old.end(), [&](auto& q) { return level(q.at - s->at) < 0.5f; }); if (o != old.end()) { parked.push_back(*o); continue; } if (int(std::abs(s->at.x) * 7 + std::abs(s->at.y) * 3) % 9 == 0) continue; bool own = s->model && s->model != 0xFFFFFFFF; auto m = models.find(s->model); if (own && m == models.end()) continue; if (r.lane(s->at, nullptr, 1.9f)) continue; Look t; if (own) t = {'c', m->second, episode, {}, 0}; else { std::vector<const Look*> q; for (auto& c : carPool) if (c.model != "taxi" && c.model != "police" && sort(c.model) == Sort::car) q.push_back(&c); t = q.empty() ? newCar(true) : *any(dice, q); } /* some spaces are written down metres above the street */ Vec3 p = s->at; if (std::max(std::abs(p.x - g.middle.x), std::abs(p.y - g.middle.y)) >= Ground::reach - 6) continue; auto z = g.below(p + Vec3{0, 0, 1.3f}, 9); if (!z) continue; p.z = *z; parked.push_back({p, s->way, t}); }
 }
 /// Keeps a few boats on the water around.
 void Town::sail() {

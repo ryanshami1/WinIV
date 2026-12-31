@@ -102,6 +102,18 @@ C vsCorona(uint id : SV_VertexID, uint inst : SV_InstanceID) {
 }
 float4 psCorona(C i) : SV_Target { float r = saturate(1 - length(i.uv)); return float4(i.color * (r * r * r * 0.9 + smoothstep(0.75, 1, r) * 1.2), 1); }
 
+// Smoke, fire and rain: five numbers of four for each speck, from kind.x on. tint: the light on smoke, and how strongly fire shines.
+struct X { float4 at : SV_Position; float2 uv : TEXCOORD0; float4 color : COLOR0; float add : TEXCOORD1; };
+X vsFx(uint id : SV_VertexID, uint inst : SV_InstanceID) {
+    int i = (int(inst) + int(kind.x)) * 5; float4 at = lamp.Load(i), size = lamp.Load(i + 1), way = lamp.Load(i + 2), col = lamp.Load(i + 3), cell = lamp.Load(i + 4); float2 k = float2(id & 1, id >> 1), q = k * 2 - 1; float3 r = right.xyz, u = up.xyz, p = at.xyz - eye.xyz; float cs = cos(size.z), sn = sin(size.z);
+    if (way.w > 0) { cs = 1; sn = 0; float3 a = normalize(way.xyz), s = cross(a, normalize(p)); if (dot(s, s) > 1e-4) { u = a; r = normalize(s); } }
+    float2 o = q * size.xy * 0.5; o = float2(o.x * cs - o.y * sn, o.x * sn + o.y * cs); X v; v.at = mul(all, float4(p + r * o.x + u * o.y, 1)); v.uv = cell.xy + float2(k.x, 1 - k.y) * cell.zw; v.color = float4(pow(max(col.rgb, 0.0001), 2.2) * (size.w > 0 ? (tint.w * size.w).xxx : tint.rgb * -size.w), col.a); v.add = at.w; return v;
+}
+float4 psFx(X i) : SV_Target {
+    float4 c = tex.Sample(clampS, i.uv); float a = c.a * i.color.a; clip(a - 0.001); float3 o = pow(max(c.rgb, 0.0001), 2.2) * i.color.rgb; float m = max(o.r, max(o.g, o.b)); // Very bright fire turns towards white, as film does.
+    o = lerp(o, m.xxx, saturate(m / (spec.x * 1.4)) * 0.35) / (1 + m / spec.x); return float4(o * a, a * (1 - i.add));
+}
+
 // The picture: exposure follows the scene, then glow, colour and gamma from the game's table.
 float4 psCopy(F i) : SV_Target { float3 o = 0; for (int x = -1; x <= 1; x += 2) for (int y = -1; y <= 1; y += 2) o += tex.SampleLevel(clampS, i.uv + float2(x, y) * step1.xy, 0).rgb; return float4(o * 0.25, 1); }
 float4 psAdapt(F i) : SV_Target { float l = dot(tex.SampleLevel(clampS, 0.5, 20).rgb, grey) * pa.x, a = l < rate.x ? rate.x * clamp(pow(max(l, 1e-4) / rate.x, 0.4), 0.45, 1) : min(l, rate.y); return float4(a, 0, 0, rate.z); }

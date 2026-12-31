@@ -40,14 +40,14 @@ Data Texture::pixels() const {
     return out;
 }
 
+std::optional<Texture> texture(const Resource& r, size_t t) {
+    auto d = r.phys(t + 0x48); for (size_t q = 0x40; !d && q < 0x50; q += 4) d = r.phys(t + q); Texture x; x.width = r.v.u16(t + 0x1C); x.height = r.v.u16(t + 0x1E); x.format = r.v.u32(t + 0x20); x.levels = std::max(1, int(r.v.u8(t + 0x27))); if (!d || !x.width || !x.height) return {}; x.name = textureName(r.str(t + 0x14)); x.at = *d; x.data = r.p.slice(*d, x.wanted()); return x;
+}
 Textures textures(const Resource& r, size_t o) {
     Textures out; auto k = r.ptr(o + 16), a = r.ptr(o + 24); if (!k || !a) return out;
     for (size_t i = 0; i < r.v.u16(o + 20); i++) {
         auto t = r.ptr(*a + 4 * i); if (!t) continue;
-        auto d = r.phys(*t + 0x48); for (size_t q = 0x40; !d && q < 0x50; q += 4) d = r.phys(*t + q);
-        Texture x; x.width = r.v.u16(*t + 0x1C); x.height = r.v.u16(*t + 0x1E); x.format = r.v.u32(*t + 0x20); x.levels = std::max(1, int(r.v.u8(*t + 0x27)));
-        if (!d || !x.width || !x.height) continue;
-        x.name = textureName(r.str(*t + 0x14)); x.at = *d; x.data = r.p.slice(*d, x.wanted()); out[r.v.u32(*k + 4 * i)] = std::move(x);
+        if (auto x = texture(r, *t)) out[r.v.u32(*k + 4 * i)] = std::move(*x);
     }
     return out;
 }
