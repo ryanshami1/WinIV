@@ -7,7 +7,7 @@
 
 namespace iv {
 /// All the text of one language.
-struct Words { struct Line { uint32_t key; std::string text; }; struct Table { std::string name; std::vector<Line> lines; }; std::vector<Table> tables; static std::optional<Words> open(const Data& d); };
+struct Words { struct Line { uint32_t key; std::string text; /* where its words stood among the others */ uint32_t rank = 0; }; struct Table { std::string name; std::vector<Line> lines; }; std::vector<Table> tables; uint32_t mark = 0; static std::optional<Words> open(const Data& d); Data data() const; };
 
 /// One sound, as 16-bit samples: left, right, left, right.
 struct Sound { int rate = 0; std::vector<int16_t> samples; double seconds() const { return rate > 0 ? double(samples.size() / 2) / rate : 0; } Data wav() const; };

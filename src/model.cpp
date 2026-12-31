@@ -47,8 +47,7 @@ Textures textures(const Resource& r, size_t o) {
         auto d = r.phys(*t + 0x48); for (size_t q = 0x40; !d && q < 0x50; q += 4) d = r.phys(*t + q);
         Texture x; x.width = r.v.u16(*t + 0x1C); x.height = r.v.u16(*t + 0x1E); x.format = r.v.u32(*t + 0x20); x.levels = std::max(1, int(r.v.u8(*t + 0x27)));
         if (!d || !x.width || !x.height) continue;
-        size_t n = 0; for (int l = 0; l < x.levels; l++) n += Texture::bytes(x.format, l < 16 ? x.width >> l : 0, l < 16 ? x.height >> l : 0);
-        x.name = textureName(r.str(*t + 0x14)); x.data = r.p.slice(*d, n); out[r.v.u32(*k + 4 * i)] = std::move(x);
+        x.name = textureName(r.str(*t + 0x14)); x.at = *d; x.data = r.p.slice(*d, x.wanted()); out[r.v.u32(*k + 4 * i)] = std::move(x);
     }
     return out;
 }

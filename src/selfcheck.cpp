@@ -1,4 +1,5 @@
-// Checks that need no game: the steps packages do inside XML files.
+// Checks that need no game: packing, pictures, text, and the steps packages do inside XML files.
+#include "edit.h"
 #include "mods.h"
 #include <iostream>
 using namespace iv;
@@ -31,5 +32,11 @@ int main() {
     one("not XML", "a = 1", "<remove xpath=\"/a\"/>", "! can't be read as XML");
     std::string l = "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>caf\xE9</a>"; one("a file in Latin 1", l, "<add xpath=\"/a\"><b>\xC3\xBC</b></add>", "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>caf\xE9<b>\xFC</b></a>");
     std::string deep(200000, '('); one("a path with no end", a, "<remove xpath=\"//car[" + deep + "\"/>", a, 1);
+    auto say = [](bool ok, const std::string& s) { std::cout << (ok ? "ok   " : "BAD  ") << s << "\n"; bad += !ok; };
+    for (size_t n : {0, 1, 2, 3, 300, 32768, 32769, 200000}) for (int kind = 0; kind < 4; kind++) { Data d(n); uint32_t r = 7; for (size_t i = 0; i < n; i++) { r = r * 1664525 + 1013904223; d[i] = kind == 0 ? 0 : kind == 1 ? uint8_t(r >> 24) : kind == 2 ? uint8_t(i / 300 % 251) : uint8_t("the same words again "[(i + (r >> 31 & (i % 97 == 0))) % 21]); } auto z = deflate(d); Data o(n); if (z.size() < 6 || (n && !inflate(z.data() + 2, z.size() - 2, o.data(), n)) || o != d) say(false, "packing " + std::to_string(n) + " of kind " + std::to_string(kind)); } say(true, "packing and unpacking");
+    { Rgba p{16, 8, Data(16 * 8 * 4)}; for (int y = 0; y < 8; y++) for (int x = 0; x < 16; x++) { auto q = &p.dots[size_t(y * 16 + x) * 4]; q[0] = uint8_t(x < 8 ? 255 : 0); q[1] = 0; q[2] = uint8_t(x < 8 ? 0 : 255); q[3] = uint8_t(y < 4 ? 255 : 0); }
+        for (uint32_t f : {DXT1, DXT3, DXT5, 21u}) { Texture t; t.width = 16; t.height = 8; t.format = f; t.data = encodeTexture(p, f); auto g = t.pixels(); bool ok = g.size() == p.dots.size(); for (size_t i = 0; ok && i < g.size(); i += 4) ok = g[i + 3] == p.dots[i + 3] && (!g[i + 3] || (g[i] == p.dots[i] && g[i + 1] == 0 && g[i + 2] == p.dots[i + 2])); say(ok, "a picture as " + t.formatName()); }
+        auto s = resized(p, 8, 4), b = resized(p, 64, 32); say(s.dots[0] == 255 && s.dots[2] == 0 && s.dots[3] == 255 && b.dots.size() == 64 * 32 * 4 && b.dots[0] == 255 && b.dots[(31 * 64 + 63) * 4 + 3] == 0, "other sizes"); }
+    { auto d = [](const std::string& s) { return Data(s.begin(), s.end()); }; say(edited(d("a\r\nb\nc\r\n"), "a\nb\nX\nc\n") == d("a\r\nb\nX\r\nc\r\n"), "lines keep their ends"); say(edited(d("caf\xE9\r\n"), "caf\xC3\xA9\r\n\xC3\xBC") == d("caf\xE9\r\n\xFC"), "Western letters"); say(edited(d("a\na\na"), "a\na") == d("a\na") && edited(d("a\n"), "") == d("") && edited(d(""), "x\ny") == d("x\r\ny"), "taking lines away"); bool no = false; try { edited(d("a"), "\xE2\x82\xAC"); } catch (const Problem&) { no = true; } say(no && !editable(Data{1, 0, 2}), "what doesn't fit is refused"); }
     std::cout << (bad ? "something is wrong\n" : "all good\n"); return bad ? 1 : 0;
 }

@@ -11,7 +11,8 @@ struct Mesh { std::vector<Vertex> vertices; std::vector<uint16_t> indices; Mater
 
 constexpr uint32_t DXT1 = 0x31545844, DXT3 = 0x33545844, DXT5 = 0x35545844;
 struct Texture {
-    std::string name; int width = 0, height = 0; uint32_t format = 0; int levels = 1; Data data;
+    std::string name; int width = 0, height = 0; uint32_t format = 0; int levels = 1; Data data; /* where its dots are in the file's second block */ size_t at = 0;
+    size_t wanted() const { size_t n = 0; for (int l = 0; l < levels; l++) n += bytes(format, l < 16 ? width >> l : 0, l < 16 ? height >> l : 0); return n; }
     static size_t bytes(uint32_t format, int w, int h);
     std::string formatName() const;
     /// The biggest level as red, green, blue, alpha.

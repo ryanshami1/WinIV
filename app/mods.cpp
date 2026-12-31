@@ -25,17 +25,17 @@ void App::change(const std::wstring& doing, std::function<std::wstring(iv::Works
 }
 void App::write(const std::string& title, std::vector<iv::Write> w) { change(L"changing the game", [title, w = std::move(w)](iv::Workshop& s) { s.apply(title, w, false); return wide(title); }); }
 void App::readMod(std::vector<fs::path> from) {
-    if (from.empty() || !mayChange()) return; busy = true; notice = L"reading the mod"; go(Page::mods); plan.reset(); packing = false; auto l = lib;
+    if (from.empty() || !leave() || !mayChange()) return; busy = true; notice = L"reading the mod"; go(Page::mods); plan.reset(); packing = false; auto l = lib;
     work([this, from, l]() -> Act { std::shared_ptr<iv::ModPlan> p; std::wstring bad; try { p = std::make_shared<iv::ModPlan>(iv::ModPlan::read(from, *l)); } catch (const std::exception& e) { bad = wide(e.what()); } return [this, p, bad] { busy = false; notice = bad; if (!p) return; if (p->items.empty()) notice = L"WinIV found nothing in there that belongs in GTA IV"; else { plan = p; parts.at = 0; } }; });
 }
 iv::Write App::writeOf(const iv::Item& i, std::optional<iv::Data> d) { if (!i.entry) return {"", i.name, std::move(d)}; return {i.archive, i.kind == iv::Kind::audio && iv::extension(i.archive) == "rpf" ? "#" + std::to_string(std::stoul(i.name, nullptr, 16)) : i.name, std::move(d)}; }
 void App::replaceFile() {
-    if (!mayChange()) return; auto p = pickFiles((L"Choose the file to put in place of " + wide(subject.name)).c_str(), false); if (p.empty()) return;
+    if (!leave() || !mayChange()) return; auto p = pickFiles((L"Choose the file to put in place of " + wide(subject.name)).c_str(), false); if (p.empty()) return;
     try { auto d = iv::readAll(p[0]); if (iv::isResource(subject.load()) && !iv::isResource(d)) { notice = p[0].filename().wstring() + L" isn't a GTA IV file of the same type"; return; } write("replaced " + subject.name, {writeOf(subject, std::move(d))}); } catch (const std::exception& e) { notice = wide(e.what()); }
 }
-void App::removeFile() { if (!mayChange() || !sure(L"Remove " + wide(subject.name) + L"?", L"It comes out of the game. You can undo this on the mods page.", L"Remove")) return; auto w = writeOf(subject, {}); item = SIZE_MAX; content.reset(); write("removed " + subject.name, {w}); }
+void App::removeFile() { if (!leave() || !mayChange() || !sure(L"Remove " + wide(subject.name) + L"?", L"It comes out of the game. You can undo this on the mods page.", L"Remove")) return; auto w = writeOf(subject, {}); item = SIZE_MAX; content.reset(); write("removed " + subject.name, {w}); }
 void App::addFiles() {
-    if (!mayChange()) return; auto p = pickFiles((L"Choose files to add to " + wide(archive)).c_str(), true); if (p.empty()) return; bool sound = iv::extension(archive) == "rpf" && iv::lower(archive).find("audio") != std::string::npos;
+    if (!leave() || !mayChange()) return; auto p = pickFiles((L"Choose files to add to " + wide(archive)).c_str(), true); if (p.empty()) return; bool sound = iv::extension(archive) == "rpf" && iv::lower(archive).find("audio") != std::string::npos;
     try { std::vector<iv::Write> w; for (auto& f : p) { auto n = iv::text(f.filename()); if (sound) { auto s = iv::stem(n); bool hex = s.size() == 8 && s.find_first_not_of("0123456789abcdefABCDEF") == s.npos; n = "#" + std::to_string(hex ? uint32_t(std::stoul(s, nullptr, 16)) : iv::joaat(s)); } w.push_back({archive, n, iv::readAll(f)}); } write(w.size() == 1 ? "added " + iv::text(p[0].filename()) : "added " + std::to_string(w.size()) + " files", std::move(w)); } catch (const std::exception& e) { notice = wide(e.what()); }
 }
 
