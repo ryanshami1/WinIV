@@ -45,6 +45,7 @@ public:
 
     void fill(Box b, uint32_t rgb, float a = 1);
     void frame(Box b, uint32_t rgb, float a, float line);
+    void line(float x0, float y0, float x1, float y1, uint32_t rgb, float a, float wide); void dot(float x, float y, float size, uint32_t rgb, float a = 1);
     void clip(Box b); void unclip();
     /// `align`: 0 left, 1 middle, 2 right.
     void text(const std::wstring& s, Box b, float size, uint32_t rgb = 0xFFFFFF, float a = 1, int weight = 400, int align = 0, bool wrap = false, bool fixed = false);

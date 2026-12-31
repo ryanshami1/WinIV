@@ -57,14 +57,26 @@ Skeleton Skeleton::read(const Resource& r, size_t d) {
 int Skeleton::find(const std::string& n) const { for (size_t i = 0; i < bones.size(); i++) if (bones[i].name == n) return int(i); return -1; }
 /// Splits a rotation into a swing and a twist about the bone's own first direction.
 static std::pair<Quat, float> split(Quat d) { float l = std::sqrt(d.x * d.x + d.w * d.w); if (l < 1e-4f) return {d, 0.f}; const float pi = 3.14159265f; float a = 2 * std::atan2(d.x, d.w); if (a > pi) a -= 2 * pi; else if (a < -pi) a += 2 * pi; return {d * back({d.x / l, 0, 0, d.w / l}), a}; }
-std::vector<Matrix> Skeleton::pose(const std::vector<const Clip*>& clips, float t, const Clip* above, float when) const {
-    std::vector<char> high(bones.size()); if (above) for (size_t i = 0; i < bones.size(); i++) high[i] = lower(bones[i].name).find("spine1") != std::string::npos || (bones[i].parent >= 0 && high[size_t(bones[i].parent)]);
-    std::vector<Matrix> g; std::vector<Quat> way; g.reserve(bones.size()); way.reserve(bones.size());
-    for (auto& b : bones) { Vec3 p = b.at; Quat q = b.turn; if (high[way.size()]) { if (auto x = above->vector(when, track::position, b.id)) p = *x; if (auto x = above->rotation(when, track::rotation, b.id)) q = *x; } else for (auto c : clips) { if (auto x = c->vector(t, track::position, b.id)) p = *x; if (auto x = c->rotation(t, track::rotation, b.id)) q = *x; } way.push_back(q); auto l = place(p, q); g.push_back(b.parent >= 0 ? g[size_t(b.parent)] * l : l); }
+std::vector<std::pair<Vec3, Quat>> Skeleton::locals(const Doing& d) const {
+    std::vector<char> high(bones.size()); if (d.above) for (size_t i = 0; i < bones.size(); i++) high[i] = lower(bones[i].name).find("spine1") != std::string::npos || (bones[i].parent >= 0 && high[size_t(bones[i].parent)]);
+    std::vector<std::pair<Vec3, Quat>> o; o.reserve(bones.size()); for (auto& b : bones) { Vec3 p = b.at; Quat q = b.turn; if (high[o.size()]) { if (auto x = d.above->vector(d.when, track::position, b.id)) p = *x; if (auto x = d.above->rotation(d.when, track::rotation, b.id)) q = *x; } else for (auto c : d.clips) { if (auto x = c->vector(d.t, track::position, b.id)) p = *x; if (auto x = c->rotation(d.t, track::rotation, b.id)) q = *x; } o.push_back({p, q}); } return o;
+}
+std::vector<Matrix> Skeleton::pose(const std::vector<const Clip*>& clips, float t, const Clip* above, float when) const { return pose(Doing{clips, t, above, when}, nullptr, 0); }
+bool Skeleton::fineFace() const { return std::any_of(bones.begin(), bones.end(), [](auto& b) { return b.id == 43283; }); }
+std::vector<Matrix> Skeleton::pose(const Doing& now, const Doing* before, float left, const std::map<std::string, std::pair<Quat, float>>& limbs, const std::vector<Shaping>& face) const {
+    auto l = locals(now); if (before && left > 0) { auto o = locals(*before); for (size_t i = 0; i < l.size(); i++) { l[i].first = l[i].first + (o[i].first - l[i].first) * left; l[i].second = mix(l[i].second, o[i].second, left); } }
+    std::vector<Matrix> g; std::vector<Quat> way; g.reserve(l.size()); way.reserve(l.size()); std::vector<char> head(face.empty() ? 0 : bones.size());
+    for (size_t i = 0; i < bones.size(); i++) { auto& b = bones[i]; auto [p, q] = l[i];
+        // The bones of the face are everything that hangs off the head.
+        if (!face.empty() && b.parent >= 0) { size_t up = size_t(b.parent); head[i] = head[up] || bones[up].name == "Char_Head"; } if (!face.empty() && head[i]) { Vec3 dp; float wp = 0, wq = 0; Quat dq{0, 0, 0, 0}; for (auto& [c, t, w] : face) { if (w <= 0.001f) continue; if (auto x = c->vector(t, track::position, b.id)) { dp = dp + *x * w; wp += w; } if (auto x = c->rotation(t, track::rotation, b.id)) { float s = dot(*x, q) < 0 ? -w : w; dq = {dq.x + x->x * s, dq.y + x->y * s, dq.z + x->z * s, dq.w + x->w * s}; wq += w; } } if (wp > 0.001f) p = p + (dp * (1 / wp) - p) * std::min(1.f, wp); if (wq > 0.001f && dot(dq, dq) > 1e-8f) q = mix(q, unit(dq), std::min(1.f, wq)); }
+        if (auto h = limbs.find(b.name); h != limbs.end()) q = h->second.second >= 1 ? h->second.first : mix(q, h->second.first, h->second.second); way.push_back(q); auto m = place(p, q); g.push_back(b.parent >= 0 ? g[size_t(b.parent)] * m : m); }
+    help(g, way); return g;
+}
+void Skeleton::help(std::vector<Matrix>& g, const std::vector<Quat>& way) const {
     for (auto& h : helpers) {
         if (h.end >= 0) { float a = split(back(bones[size_t(h.end)].turn) * way[size_t(h.end)]).second; g[h.bone] = g[h.limb] * place({}, around({1, 0, 0}, a * h.twist)) * h.rel; continue; }
         auto& b = bones[h.limb]; auto [s, a] = split(back(b.turn) * way[h.limb]); auto m = g[size_t(b.parent)] * place({}, b.turn * mix({}, s, h.swing) * around({1, 0, 0}, a * h.twist)); for (int k = 0; k < 3; k++) m.m[k][3] = g[h.limb].m[k][3]; g[h.bone] = m * h.rel;
-    } return g;
+    }
 }
 std::vector<Matrix> Skeleton::skin(const std::vector<Matrix>& p) const { std::vector<Matrix> o; for (size_t i = 0; i < std::min(p.size(), inverse.size()); i++) o.push_back(p[i] * inverse[i]); return o; }
 

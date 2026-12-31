@@ -3,6 +3,8 @@
 #include "gpu.h"
 #include "../src/edit.h"
 
+/// Writes words into a finished picture, the way subtitles look.
+void caption(iv::Data& picture, int w, int h, const std::wstring& s);
 class Film {
 public:
     /// Sound goes in as 48000 samples a second.

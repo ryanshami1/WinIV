@@ -38,10 +38,16 @@ public:
     std::vector<Matrix> pose(const std::vector<const Clip*>& clips, float t) const { return pose(clips, t, nullptr, 0); }
     /// The same, with the body from the ribs up doing something else.
     std::vector<Matrix> pose(const std::vector<const Clip*>& clips, float t, const Clip* above, float when) const;
+    /// What a body does: one or more clips at a frame, and maybe something else from the ribs up.
+    struct Doing { std::vector<const Clip*> clips; float t = 0; const Clip* above = nullptr; float when = 0; }; struct Shaping { const Clip* clip; float t, weight; };
+    /// The same, on the way from what it did before (`left` is how much of that there still is), with limbs turned by hand and how much that counts, and clips that shape the face, mixed by weight.
+    std::vector<Matrix> pose(const Doing& now, const Doing* before, float left, const std::map<std::string, std::pair<Quat, float>>& limbs = {}, const std::vector<Shaping>& face = {}) const;
+    /// Main characters have a finer face than people in the street.
+    bool fineFace() const;
     /// What moves the model's corners from rest into a pose.
     std::vector<Matrix> skin(const std::vector<Matrix>& pose) const;
 private:
-    struct Helper { size_t bone, limb; int end; float swing, twist; Matrix rel; }; std::vector<Helper> helpers;
+    struct Helper { size_t bone, limb; int end; float swing, twist; Matrix rel; }; std::vector<Helper> helpers; void help(std::vector<Matrix>& g, const std::vector<Quat>& way) const; std::vector<std::pair<Vec3, Quat>> locals(const Doing& d) const;
 };
 /// The player's body of a story, dressed in the first of everything.
 struct Body { Model model; Skeleton bones; }; Body openPlayer(const Library& lib, const std::string& episode);

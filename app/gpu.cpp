@@ -71,6 +71,8 @@ void Gpu::savePng(const std::filesystem::path& p) {
 ID2D1SolidColorBrush* Gpu::ink(uint32_t c, float a) { brush->SetColor(D2D1::ColorF(c, a * fade)); return brush.Get(); }
 void Gpu::fill(Box b, uint32_t c, float a) { dc->FillRectangle(b.rect(), ink(c, a)); }
 void Gpu::frame(Box b, uint32_t c, float a, float l) { Box i{b.x + l / 2, b.y + l / 2, b.w - l, b.h - l}; dc->DrawRectangle(i.rect(), ink(c, a), l); }
+void Gpu::line(float x0, float y0, float x1, float y1, uint32_t c, float a, float wide) { dc->DrawLine(D2D1::Point2F(x0, y0), D2D1::Point2F(x1, y1), ink(c, a), wide); }
+void Gpu::dot(float x, float y, float s, uint32_t c, float a) { dc->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, y), s / 2, s / 2), ink(c, a)); }
 void Gpu::clip(Box b) { dc->PushAxisAlignedClip(b.rect(), D2D1_ANTIALIAS_MODE_ALIASED); }
 void Gpu::unclip() { dc->PopAxisAlignedClip(); }
 IDWriteTextFormat* Gpu::format(float size, int weight, bool fixed) {
