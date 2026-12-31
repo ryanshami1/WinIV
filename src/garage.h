@@ -32,7 +32,7 @@ private:
 struct Garage {
     /// `key` is what its changes are kept under, `table` the game its numbers come from, `row` its name in there.
     struct Item { std::string title, detail, model, episode, table, row, key; };
-    std::map<std::string, Handling> cars; std::map<std::string, Arms> arms; std::vector<Item> garage, guns; /* `text` gives a table as the game had it */ Garage(const Library& lib, const std::vector<Choice>& all, const std::function<std::string(const std::string&)>& text);
+    std::map<std::string, std::string> places; /* where each table really is */ std::map<std::string, Handling> cars; std::map<std::string, Arms> arms; std::vector<Item> garage, guns; /* `text` gives a table as the game had it */ Garage(const Library& lib, const std::vector<Choice>& all, const std::function<std::string(const std::string&)>& text);
     /// The changed tables. Those without a change are left out.
     std::vector<Write> carFiles(const Tunes& t) const, gunFiles(const Tunes& t) const;
 };

@@ -39,7 +39,7 @@ FxParticle::FxParticle(const Resource& r, size_t o) : name(r.str(o + 0x124)) {
 float Effect::length() const { float o = 0; for (auto& e : events) o = std::max(o, e.start + e.emitter->length * std::max(e.length.first, e.length.second) + std::min(20.f, e.emitter->life.top()[1])); return events.empty() ? 1 : o; }
 
 static const std::array<const char*, 3> stories{"", "TLAD/", "TBoGT/"};
-Effects::Effects(const Library& lib) { const char* files[] = {"pc/data/effects/gta_core.wpfl", "TLAD/pc/data/effects/gta_ep1.wpfl", "TBoGT/pc/data/effects/gta_ep2.wpfl"}; for (size_t i = 0; i < 3; i++) for (auto& x : lib.items) if (!x.entry && lower(x.name) == lower(files[i])) { add(x.load(), stories[i]); break; } finish(); }
+Effects::Effects(const Library& lib) { const char* files[] = {"pc/data/effects/gta_core.wpfl", "TLAD/pc/data/effects/gta_ep1.wpfl", "TBoGT/pc/data/effects/gta_ep2.wpfl"}; for (size_t i = 0; i < 3; i++) for (auto& x : lib.items) if (lib.is(x, files[i])) { add(x.load(), stories[i]); break; } finish(); }
 Effects::Effects(const Data& d) { add(d, ""); finish(); }
 void Effects::add(const Data& d, const std::string& episode) {
     auto p = Resource::open(d); if (!p || p->type != 36) return; auto& r = *p; auto list = [&](size_t o) { std::vector<size_t> l; if (auto q = r.ptr(o)) if (auto a = r.ptr(*q + 0x18)) for (size_t i = 0; i < r.v.u16(*q + 0x14); i++) if (auto x = r.ptr(*a + 4 * i)) l.push_back(*x); return l; };

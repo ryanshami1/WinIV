@@ -6,8 +6,8 @@ static const char* const lifeTitle = "My city life";
 /// The game's own table, as it was before the change with this title went into it.
 std::string App::asBefore(const std::string& name, const std::string& title) {
     if (!shop && lib) try { shop = std::make_shared<iv::Workshop>(*lib, place() / "Backups"); } catch (const std::exception&) {}
-    if (shop) for (auto& e : shop->edits()) if (e.on && e.title == title) for (size_t i = 0; i < e.parts.size(); i++) if (e.parts[i].archive.empty() && iv::lower(e.parts[i].name) == iv::lower(name)) if (auto d = shop->before(e, i)) return {d->begin(), d->end()};
-    for (auto& i : lib->items) if (!i.entry && iv::lower(i.name) == iv::lower(name)) { auto d = i.load(); return {d.begin(), d.end()}; } return "";
+    if (shop) for (auto& e : shop->edits()) if (e.on && e.title == title) for (size_t i = 0; i < e.parts.size(); i++) if (e.parts[i].archive.empty() && iv::lower(e.parts[i].name) == iv::lower(lib->live(name))) if (auto d = shop->before(e, i)) return {d->begin(), d->end()};
+    for (auto& i : lib->items) if (lib->is(i, name)) { auto d = i.load(); return {d.begin(), d.end()}; } return "";
 }
 void App::readLife() { if (lifeRead) return; lifeRead = true; std::error_code e; if (auto f = makingPlace() / "climate.json"; fs::exists(f, e)) try { auto d = iv::readAll(f); life = Climate::read({d.begin(), d.end()}); } catch (const std::exception&) {} }
 /// Shows the sliders in the city on screen.

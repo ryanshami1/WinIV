@@ -8,6 +8,7 @@
 #include <atomic>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -133,12 +134,16 @@ public:
     Library(const fs::path& root, uint64_t& memo);
     /// A file inside the .img archives. The episode's own version comes first.
     const Item* find(const std::string& name, const std::string& episode) const;
+    /// Mod loaders put files into a folder called "update" that go over the game's own: update/pc/data/timecyc.dat counts instead of pc/data/timecyc.dat. This says if a loose file is the one that counts for a path,
+    bool is(const Item& i, const std::string& path) const; /* and this which path really counts */ std::string live(const std::string& path) const;
+    /// What "update" puts over the game's archives, by the archive's usual path in small letters: from archives there, and from folders that are named like one.
+    struct Over { std::string archive; size_t item; }; std::vector<Over> over;
     std::shared_ptr<Key> key;
     fs::path root;
     std::vector<Item> items;
     std::vector<Archive> archives;
     std::vector<std::string> problems;
-    std::map<std::string, std::string> parents; // texture dictionaries that lean on another one
+    std::set<std::string> updated; std::map<std::string, std::string> parents; // texture dictionaries that lean on another one
 private:
     std::unordered_map<std::string, size_t> home;
 };

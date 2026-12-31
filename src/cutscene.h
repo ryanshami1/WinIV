@@ -41,6 +41,8 @@ struct Play {
 };
 /// The light on what is seen. It remembers the last picture: a cut changes the light at once, walking through a door takes a moment.
 struct Mood { Daylight light; Vec3 sun; float hour = 12, night = 0, lampPower = 1, inside = 0; Weather weather = Weather::clear; bool jumped = true; std::vector<SceneLight> spots; void look(const Play& p, double t, const View& v, float hour, Weather w, float dt); private: std::optional<View> last; Vec3 roofAt{1e9f, 0, 0}; bool roof = false; };
+/// How far each bone of the face has to move for this animation to fit another face than the one it was made for. Empty if it fits.
+std::vector<Vec3> faceShift(const Clip& face, const Skeleton& s);
 /// One loaded scene.
 class Cutscene : public Play {
 public:
@@ -51,7 +53,7 @@ public:
     /// Loads the city around it. It may come after the rest, on another thread; nothing else changes.
     std::vector<Place> surround(const std::atomic<bool>* stop = nullptr, const std::function<void(double)>& told = nullptr); void show(std::vector<Place> l) { places = std::move(l); surrounded = true; }
 private:
-    std::pair<size_t, float> section(double t) const; float frame(float f, const Clip* cam) const; const Clip* clip(size_t s, const std::string& n) const; Depot& depot; std::vector<std::map<std::string, Clip>> clips; std::vector<Place> places; std::vector<size_t> placeOf; std::vector<std::pair<Subtitle, std::string>> words;
+    std::pair<size_t, float> section(double t) const; float frame(float f, const Clip* cam) const; const Clip* clip(size_t s, const std::string& n) const; /* how far a face has to move to sit right on this body, bone by bone; nothing if it does */ const std::vector<Vec3>& fitting(const Clip& face, const Thing& t) const; mutable std::map<std::pair<const Clip*, const Thing*>, std::vector<Vec3>> fits; mutable std::mutex fitLock; Depot& depot; std::vector<std::map<std::string, Clip>> clips; std::vector<Place> places; std::vector<size_t> placeOf; std::vector<std::pair<Subtitle, std::string>> words;
     std::optional<Matrix> holder(const CutEffect& e, size_t s, float f) const; mutable std::map<size_t, Playing> runs; mutable double ran = -1; mutable Rain rain; mutable std::map<size_t, std::shared_future<std::shared_ptr<const Ground>>> grounds;
 };
 } // namespace iv

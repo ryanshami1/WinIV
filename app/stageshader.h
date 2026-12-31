@@ -39,7 +39,7 @@ float3 skyBase(float3 d) {
 float3 skyColor(float3 d, bool full) {
     float3 base = skyBase(d); float k = dot(d, sunDir.xyz), night = fog.z, halo = 0.9375 - 0.0625 * k, s = pow(saturate(k * 12.58 - 11.616), 32) - halo * halo * halo + (0.5 * k + 0.5) * skyB.x * 0.8;
     float disc = smoothstep(0.99955, 0.9998, k) * skyB.y * (full ? 1 : 0), glow = saturate(s * 0.5) * 4 * (1 - night) + disc;
-    float3 su = glow * corona.rgb, o = (min(su * su * su * su, 4) + su + saturate(base * (1 - saturate(glow)))) * skyA.y;
+    float3 su = glow * corona.rgb, o = (min(su * su * su * su, 4) + su + saturate(base * (1 - saturate(glow * max(corona.r, max(corona.g, corona.b)))))) * skyA.y;
     if (!full || d.z < 0.005) return o * skyA.x;
     o += smoothstep(0.99985, 0.99993, k) * float3(0.9, 0.95, 1) * 3 * night; float2 p = d.xy / (d.z + 0.16);
     if (skyB.z > 0.02) { float2 q = d.xy / (1 + d.z) * 260, id = floor(q), f = frac(q) - 0.5; float h = frac(sin(dot(id, float2(12.9898, 78.233))) * 43758.5453); o += step(0.985, h) * smoothstep(0, 1, saturate(1 - length(f) / 0.32)) * frac(h * 571) * skyB.z * 0.9 * saturate(d.z * 4); }

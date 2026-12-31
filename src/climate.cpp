@@ -28,7 +28,7 @@ std::string Climate::apply(Table t, const std::string& text) const {
     std::string o; for (size_t i = 0; i < lines.size(); i++) { if (i) o += '\n'; o += lines[i]; } return o;
 }
 std::vector<Write> Climate::writes(const Library& lib) const {
-    std::vector<Write> o; for (std::string e : {"", "TLAD/", "TBoGT/"}) for (auto t : {Table::streets, Table::light, Table::people}) for (auto& i : lib.items) if (!i.entry && lower(i.name) == lower(e + file(t))) { auto d = i.load(); std::string was(d.begin(), d.end()), now = apply(t, was); if (now != was) o.push_back({"", i.name, Data(now.begin(), now.end())}); break; } return o;
+    std::vector<Write> o; for (std::string e : {"", "TLAD/", "TBoGT/"}) for (auto t : {Table::streets, Table::light, Table::people}) for (auto& i : lib.items) if (lib.is(i, e + file(t))) { auto d = i.load(); std::string was(d.begin(), d.end()), now = apply(t, was); if (now != was) o.push_back({"", i.name, Data(now.begin(), now.end())}); break; } return o;
 }
 std::string Climate::write() const { auto j = Json::object(), k = Json::object(); for (auto& [n, v] : set) k.put(n, v); j.put("knobs", k); if (always) j.put("always", *always); if (armed) j.put("armed", true); return j.write(); }
 Climate Climate::read(const std::string& s) { Climate c; auto j = Json::read(s); if (!j) return c; for (auto& k : knobs()) if (auto& v = (*j)["knobs"][k.id]; v.is == Json::Is::number) c.put(k, v.value); if (auto& a = (*j)["always"]; a.is == Json::Is::number && a.value >= 0 && a.value < 9) c.always = a.whole(); c.armed = (*j)["armed"].yes(); return c; }

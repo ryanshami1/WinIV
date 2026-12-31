@@ -251,7 +251,7 @@ Kind kindOf(const std::string& name) {
         {"gxt", Kind::text}, {"txt", Kind::text}, {"dat", Kind::text}, {"ide", Kind::text}, {"ipl", Kind::text}, {"xml", Kind::text}, {"csv", Kind::text}, {"ini", Kind::text}, {"cfg", Kind::text}, {"fxl", Kind::text}, {"cmb", Kind::text}, {"sps", Kind::text}, {"meta", Kind::text}, {"srl", Kind::text}, {"ped", Kind::text}};
     auto i = k.find(extension(name)); return i == k.end() ? Kind::other : i->second;
 }
-std::string episodeOf(const std::string& p) { std::string l = lower(p.substr(0, 6)); return starts(l, "tlad/") ? "TLAD/" : l == "tbogt/" ? "TBoGT/" : ""; }
+std::string episodeOf(const std::string& p) { std::string l = lower(p.substr(0, 13)); if (starts(l, "update/")) l.erase(0, 7); l = l.substr(0, 6); return starts(l, "tlad/") ? "TLAD/" : l == "tbogt/" ? "TBoGT/" : ""; }
 
 Data Item::load() const {
     if (entry) return entry->load();
@@ -280,18 +280,22 @@ Library::Library(const fs::path& where, uint64_t& memo) {
         archives.push_back({packed[i], items.size(), tables[i].size()});
         for (auto& [n, f] : tables[i]) {
             std::string shown = n; if (n[0] == '#') { char b[16]; std::snprintf(b, sizeof b, "%08x", unsigned(std::stoul(n.substr(1)))); shown = b; }
-            if (img) home.emplace(episodeOf(packed[i]) + n, items.size());
+            if (starts(l, "update/")) over.push_back({l.substr(7), items.size()}); else if (img) home.emplace(episodeOf(packed[i]) + n, items.size());
             items.push_back({shown, shown, packed[i], f.size, sound ? Kind::audio : kindOf(n), episodeOf(packed[i]), f, {}});
         }
     }
+    for (size_t i = 0; i < plain.size(); i++) if (auto n = lower(items[i].name); starts(n, "update/")) { n.erase(0, 7); updated.insert(n); auto cut = n.find(".img/"); if (cut == n.npos) cut = n.find(".rpf/"); if (cut != n.npos) over.push_back({n.substr(0, cut + 4), i}); }
+    for (auto& o : over) if (ends(o.archive, ".img")) home[items[o.item].episode + lower(items[o.item].file)] = o.item;
     for (const char* f : {"common/data/vehicles.ide", "TLAD/common/data/vehicles.ide", "TBoGT/common/data/vehicles.ide"}) {
-        std::ifstream in(root / f); std::string l; bool on = false;
+        std::ifstream in(root / path(live(f))); std::string l; bool on = false;
         while (std::getline(in, l)) {
             l = lower(l); std::string t; for (char c : l) if (!std::isspace(uint8_t(c))) t.push_back(c);
             if (t == "txdp") on = true; else if (t == "end") on = false; else if (auto c = t.find(','); on && c != std::string::npos && t.find(',', c + 1) == std::string::npos) parents[t.substr(0, c)] = t.substr(c + 1);
         }
     }
 }
+bool Library::is(const Item& i, const std::string& p) const { if (i.entry) return false; auto n = lower(i.name), w = lower(p); return updated.count(w) ? n == "update/" + w : n == w; }
+std::string Library::live(const std::string& p) const { if (!updated.count(lower(p))) return p; for (auto& i : items) if (is(i, p)) return i.name; return p; }
 const Item* Library::find(const std::string& name, const std::string& ep) const {
     for (const std::string& e : {ep, std::string(), std::string("TLAD/"), std::string("TBoGT/")}) if (auto i = home.find(e + lower(name)); i != home.end()) return &items[i->second];
     return nullptr;
