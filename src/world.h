@@ -4,8 +4,8 @@
 #include <mutex>
 
 namespace iv {
-struct Placement { uint32_t object = 0; Vec3 at; Quat turn; float far = 0; };
-struct MapObject { std::string name, txd, dictionary; float far = 100; /* the hours it shows, one bit each: lit windows are separate objects that come on at night */ uint32_t hours = 0xFFFFFF; };
+struct Placement { uint32_t object = 0; Vec3 at; Quat turn; float farthest = 0; };
+struct MapObject { std::string name, txd, dictionary; float farthest = 100; /* the hours it shows, one bit each: lit windows are separate objects that come on at night */ uint32_t hours = 0xFFFFFF; };
 
 /// The game's map: what objects there are (.ide) and where they stand (.wpl).
 class World {
@@ -14,7 +14,7 @@ public:
     struct Item { const MapObject* object; Matrix at; bool indoors = false; /* its number among the placements, -1 for what is in a room */ int source = -1; };
     using Gone = std::vector<std::pair<Vec3, uint32_t>>;
     /// What can be seen from some places: everything near them, and stand-ins for whole blocks farther off.
-    std::vector<Item> around(const std::vector<Vec3>& eyes, float radius, float far, const Gone& gone = {}) const;
+    std::vector<Item> around(const std::vector<Vec3>& eyes, float radius, float farthest, const Gone& gone = {}) const;
     const iv::Item* file(const std::string& name) const { auto i = files.find(name); return i == files.end() ? nullptr : i->second; }
     const std::string* parent(const std::string& txd) const { auto i = parents.find(txd); return i == parents.end() ? nullptr : &i->second; }
     std::unordered_map<uint32_t, MapObject> objects; std::vector<Placement> placed;
