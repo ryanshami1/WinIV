@@ -31,7 +31,7 @@ public:
     std::string effect(const std::string& name) const; struct Engine { std::string idle, low, high, horn; }; Engine engine(const std::string& model) const; /* what this person can say, in their own voice where the game recorded one */ std::string voice(const std::string& model) const;
     std::shared_ptr<const Sound> read(const std::string& id); /* the sound if it is ready; otherwise it is read in the background */ std::shared_ptr<const Sound> fetch(const std::string& id); bool missing(const std::string& id) const { std::lock_guard g(lock); return gone.count(id) > 0; } void later(std::function<void()> f);
 private:
-    struct Spot { const Entry* entry = nullptr; uint32_t hash = 0; bool bank = false; std::string name; }; std::string first(uint32_t h) const; void hands();
+    struct Spot { /* a copy, so that this may outlive the list of files */ std::shared_ptr<const Entry> entry; uint32_t hash = 0; bool bank = false; std::string name; }; std::string first(uint32_t h) const; void hands();
     std::unordered_map<std::string, Spot> spots; std::unordered_map<uint32_t, std::string> waveAt; fs::path mine; Opener opener; mutable std::mutex lock; mutable std::map<std::string, Engine> engines; mutable std::map<std::string, std::string> speaks, through; struct Kept { std::shared_ptr<const Sound> sound; std::list<std::string>::iterator at; }; std::unordered_map<std::string, Kept> kept; std::list<std::string> order; size_t held = 0; std::set<std::string> asked, gone; std::vector<std::thread> crew; std::deque<std::function<void()>> jobs; std::condition_variable bell; bool stop = false;
 };
 

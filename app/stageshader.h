@@ -8,13 +8,13 @@ cbuffer City : register(b0) {
     float4 skyB;   // sun size, sun power, stars, cloud cover
     float4 grid;   // corner x y, cell size, cells per side
     float4 split;  // shadow distances, texel; the three rings of shadows lie side by side in one picture
-    float4 right; float4 up; float4 fwd; float4 more; // more: scene lights, strength of the lamps, traffic lights' clock
+    float4 right; float4 up; float4 fwd; float4 more; // more: scene lights, strength of the lamps, traffic lights' clock, 1 when water mirrors the city, 2 while that is drawn
     float4 spot[72];
 };
 cbuffer Joints : register(b1) { float4 bone[768]; };
 cbuffer Piece : register(b2) { float4 kind; float4 tint; float4 spec; float4 has; }; // kind: mode, how it moves, bone, special; has: picture, fine shape, shine, see-through
 cbuffer Post : register(b3) { float4 pa; float4 pclose; float4 pdistant; float4 correct; float4 depths; float4 rate; float4 step1; }; // pa: exposure, threshold, grey, bloom
-Texture2D tex : register(t0); Texture2D nm : register(t1); Texture2D sm : register(t2); Texture2D grain : register(t3); Texture2D<float> shadows : register(t4); Buffer<float4> lamp : register(t5); Buffer<uint> cells : register(t6); Buffer<float4> glows : register(t7);
+Texture2D tex : register(t0); Texture2D nm : register(t1); Texture2D sm : register(t2); Texture2D grain : register(t3); Texture2D<float> shadows : register(t4); Buffer<float4> lamp : register(t5); Buffer<uint> cells : register(t6); Buffer<float4> glows : register(t7); Texture2D glass : register(t8);
 SamplerState wrapS : register(s0); SamplerState clampS : register(s1); SamplerComparisonState shadowS : register(s2);
 static const float3 grey = float3(0.2125, 0.7154, 0.0721);
 
@@ -71,6 +71,7 @@ float3 bump(float3 N, float3 P, float2 uv, float3 t) { float3 a = ddx(P), b = dd
 // (two pieces: some compilers have a limit)
 )" R"(
 float4 ps(V i, bool front : SV_IsFrontFace) : SV_Target {
+    if (more.w > 1.5) front = !front;
     float4 t = tex.Sample(wrapS, i.uv); float3 fine = nm.Sample(wrapS, i.uv).xyz * 2 - 1, shiny = sm.Sample(wrapS, i.uv).rgb; float3 flat1 = cross(ddy(i.to), ddx(i.to)); if (has.x == 0) t = float4(0.55, 0.55, 0.55, 1); int mode = int(kind.x); bool city = tint.w > 0; float night = fog.z;
     if (mode == 1) clip(t.a - 0.35); if (mode == 2 && city) t.a *= i.c.a; if (mode == 2) clip(t.a - 0.01); if (mode == 3 && !front && !city) discard;
     float dist = length(i.to); if (mode == 4) return float4(min(i.c.r, min(i.c.g, i.c.b)) > 0.95 ? 0 : i.c.rgb, saturate(dot(t, spec)) * i.c.a);
@@ -86,19 +87,28 @@ float4 ps(V i, bool front : SV_IsFrontFace) : SV_Target {
 
 struct F { float4 at : SV_Position; float2 uv : TEXCOORD0; };
 F vsFull(uint id : SV_VertexID) { float2 p = float2((id << 1) & 2, id & 2); F o; o.at = float4(p * 2 - 1, 0, 1); o.uv = float2(p.x, 1 - p.y); return o; }
-float4 psSky(F i) : SV_Target { float2 n = float2(i.uv.x * 2 - 1, 1 - i.uv.y * 2); float3 d = normalize(fwd.xyz + right.xyz * n.x * right.w + up.xyz * n.y * up.w); d.z = max(d.z, 0); return float4(min(skyColor(normalize(d), true), 60), 60000); }
+float4 psSky(F i) : SV_Target { float2 n = float2(i.uv.x * 2 - 1, 1 - i.uv.y * 2); float3 d = normalize(fwd.xyz + right.xyz * n.x * right.w + up.xyz * n.y * up.w); if (more.w > 1.5) d.z = -d.z; d.z = max(d.z, 0); return float4(min(skyColor(normalize(d), true), 60), 60000); }
 
 struct W { float4 at : SV_Position; float3 to : TEXCOORD0; };
 W vsWater(float4 p : POSITION) { W o; o.to = p.xyz - eye.xyz; o.at = mul(all, float4(o.to, 1)); return o; }
 float4 psWater(W i) : SV_Target {
     float2 p = i.to.xy + eye.xy; float t = fog.w, dist = length(i.to), calm = 1 / (1 + dist * 0.004); float2 a = grain.Sample(wrapS, p * 0.011 + t * float2(0.004, 0.006)).ba, b = grain.Sample(wrapS, p * 0.047 + t * float2(-0.013, 0.009)).ba, e = grain.Sample(wrapS, p * 0.17 + t * float2(0.03, -0.02)).ba;
     float3 N = normalize(float3(((a - 0.5) * 0.35 + (b - 0.5) * 0.45 + (e - 0.5) * 0.4) * calm, 1)), to = normalize(-i.to); if (to.z < 0) N = -N; float3 R = reflect(-to, N), shine = 0, soft = 0; R.z = max(abs(R.z), 0.02); float f = 1 - saturate(dot(N, to)); f *= f * f * f * f; f = f * 0.6 + 0.2; float sh = shadowAt(i.to, float3(0, 0, 1));
-    float3 o = water.rgb * skyA.x * 0.5 * (0.45 + 0.55 * sh) + skyColor(normalize(R), false) * f + sun.rgb * sh * pow(saturate(dot(R, sunDir.xyz)), 260) * 5; lamps(i.to, N, R, 40, soft, shine); o += shine * 0.9 + soft * 0.02; return float4(min(fogged(o, i.to), 60), saturate(0.86 + f * 0.2));
+    // The mirrored city, shaken by the waves; high pools and fountains only mirror the sky.
+    float3 seen = more.w > 0.5 && abs(i.to.z + eye.z) < 1 ? glass.SampleLevel(clampS, i.at.xy * float2(sunDir.w, corona.w) + N.xy * float2(0.1, 0.22) * (0.35 + calm), 0).rgb : skyColor(normalize(R), false);
+    float3 o = water.rgb * skyA.x * 0.5 * (0.45 + 0.55 * sh) + seen * f + sun.rgb * sh * pow(saturate(dot(R, sunDir.xyz)), 260) * 5; lamps(i.to, N, R, 40, soft, shine); o += shine * 0.9 + soft * 0.02; return float4(min(fogged(o, i.to), 60), saturate(0.86 + f * 0.2));
 }
 struct C { float4 at : SV_Position; float2 uv : TEXCOORD0; float3 color : COLOR; };
 C vsCorona(uint id : SV_VertexID, uint inst : SV_InstanceID) {
     float4 at = lamp.Load(inst * 3), col = lamp.Load(inst * 3 + 1); float3 rel = at.xyz - eye.xyz; float dist = length(rel), size = (col.w >= 1000 ? (showing(col.w) ? max(fmod(col.w, 1000), 0.35) : 0) : col.w >= 100 || fog.z <= 0.01 ? 0 : col.w) * (0.5 + min(dist, 500) * 0.004); float2 k = float2(id & 1, id >> 1) * 2 - 1; C o; o.uv = k;
     o.at = mul(all, float4(rel * (1 - min(0.5 / max(dist, 0.6), 0.5)) + (right.xyz * k.x + up.xyz * k.y) * size, 1)); if (dist > fog.y || size <= 0) o.at = float4(0, 0, -1, 1); float bright = max(col.r, max(col.g, col.b)); o.color = col.rgb / max(bright, 1e-3) * min(bright, 14) * (1 - saturate(dist / fog.y)) * smoothstep(0.5, 3, dist); return o;
+}
+// Lamps along far streets, and the cars going up and down them. Each stretch of road: two lamps, then four cars.
+C vsFar(uint id : SV_VertexID, uint inst : SV_InstanceID) {
+    uint n = inst % 6; float4 a = lamp.Load(inst / 6 * 2), b = lamp.Load(inst / 6 * 2 + 1); float3 dir = (b.xyz - a.xyz) / a.w, side = float3(dir.y, -dir.x, 0), p, col; float size, seed = frac(b.w * (1.7 + float(n) * 3.1) + float(n) * 0.37);
+    if (n < 2) { p = lerp(a.xyz, b.xyz, n == 0 ? 0.0 : 0.5) + side * (n == 0 ? 8.0 : -8.0) + float3(0, 0, 8); col = float3(7.5, 4.3, 1.7); size = 0.9; }
+    else { float go = n < 4 ? 1 : -1, k = frac(seed + go * fog.w * 13 / a.w); p = lerp(a.xyz, b.xyz, k) + side * go * 3.5 + float3(0, 0, 0.9); bool coming = dot(dir * go, eye.xyz - p) > 0; col = coming ? float3(9, 8.6, 7) : float3(5, 0.35, 0.2); size = seed < 0.3 ? 0 : (coming ? 0.75 : 0.5) * kind.x; }
+    float3 rel = p - eye.xyz; float dist = length(rel), fade = smoothstep(190, 270, dist) * (1 - saturate(dist / fog.y)) * fog.z; size *= 0.55 + min(dist, 1800) * 0.0026; float2 q = float2(id & 1, id >> 1) * 2 - 1; C o; o.uv = q; o.color = col * fade; o.at = mul(all, float4(rel * 0.985 + (right.xyz * q.x + up.xyz * q.y) * size, 1)); if (fade < 0.004 || size <= 0) o.at = float4(0, 0, -1, 1); return o;
 }
 float4 psCorona(C i) : SV_Target { float r = saturate(1 - length(i.uv)); return float4(i.color * (r * r * r * 0.9 + smoothstep(0.75, 1, r) * 1.2), 1); }
 

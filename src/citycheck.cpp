@@ -2,6 +2,7 @@
 #include "town.h"
 #include "mods.h"
 #include "softdraw.h"
+#include <fstream>
 #include <chrono>
 #include <cmath>
 #include <iostream>
@@ -13,6 +14,7 @@ int main(int n, char** a) {
     try {
         uint64_t memo = 0; Library lib(path(a[1]), memo); Dice d(4); double t = now(); auto f = Roads::files(lib, ""); Roads r(f), w(f, true); size_t lights = 0, stops = 0; for (auto& l : r.links) { lights += l.light != 0; stops += l.stops; }
         say(r.nodes.size() > 10000 && r.links.size() > 20000 && w.links.size() > 100 && r.spots.size() > 100 && stops > 100, std::to_string(r.nodes.size()) + " points, " + std::to_string(r.links.size()) + " streets, " + std::to_string(w.links.size()) + " ways for boats, " + std::to_string(stops) + " of " + std::to_string(lights) + " lights, " + std::to_string(r.spots.size()) + " places to hang around, " + num(now() - t) + " s");
+        { std::ifstream in(path(a[1]) / path("pc/data/paths/distantlights.dat"), std::ios::binary); auto f = farStreets({std::istreambuf_iterator<char>(in), {}}); say(f.size() > 1000 && farStreets("short").empty(), std::to_string(f.size() / 2) + " stretches of far streets"); }
         { int open = 0, ends = 0; for (int l = 0; l < int(r.links.size()); l++) if (r.links[size_t(l)].out) { open++; ends += r.next(l, d) < 0; } say(ends * 200 < open, std::to_string(ends) + " of " + std::to_string(open) + " lanes lead nowhere, like driveways"); }
         { int found = 0, tried = 0; double t1 = now(); while (tried < 12) { int x = pick(d, int(r.links.size())), y = pick(d, int(r.links.size())); if (!r.links[size_t(x)].out || !r.links[size_t(y)].out) continue; tried++; auto p = r.route({x, 0, 0}, {{y, 0, 1}}); found += p.size() > 1; } say(found >= 10, std::to_string(found) + " of 12 routes across town, " + num((now() - t1) * 1000 / 12) + " ms each"); }
         auto data = lib.root / "common" / "data"; Population p(slurp(data / "popcycle.dat"), slurp(data / "pedgrp.dat"), slurp(data / "cargrp.dat")); auto z = zones(slurp(data / "info.zon"), [](const std::string& s) { return s; }); say(p.zones() > 40 && p.people.size() > 20 && p.cars.size() > 20 && z.size() > 50, std::to_string(p.zones()) + " neighbourhoods, " + std::to_string(p.people.size()) + " groups of people, " + std::to_string(p.cars.size()) + " of cars, " + std::to_string(z.size()) + " zones");

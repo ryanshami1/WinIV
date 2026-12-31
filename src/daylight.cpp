@@ -20,6 +20,10 @@ Daylight TimeCycle::at(float hour, Weather w) const {
 Vec3 TimeCycle::sun(float hour) { float h = clocked(hour); bool day = h >= 5.5f && h < 20.5f; float p = day ? (h - 5.5f) / 15 : (h < 5.5f ? h + 3.5f : h - 20.5f) / 9, a = p * 3.14159265f; Vec3 d{std::cos(a), -0.42f, std::max(0.06f, std::sin(a) * (day ? 1.05f : 0.9f))}; return d * (1 / length(d)); }
 float TimeCycle::night(float hour) { float h = clocked(hour); auto s = [&](float a, float b) { float t = std::clamp((h - a) / (b - a), 0.f, 1.f); return t * t * (3 - 2 * t); }; return h < 12 ? 1 - s(5.5f, 6.6f) : s(19, 20.3f); }
 
+std::vector<Four> farStreets(const std::string& f) {
+    Blob b(Data(f.begin(), f.end())); std::vector<Four> o; if (b.size() <= 776) return o; size_t n = b.u32(0), g = b.u32(4); if (n < 2 || n >= 100000 || !g || g >= 20000 || b.size() < 776 + 6 * n + 12 * g) return o; auto at = [&](size_t i) { size_t p = 776 + 6 * i; return Vec3{float(int16_t(b.u16(p))), float(int16_t(b.u16(p + 2))), float(int16_t(b.u16(p + 4)))}; };
+    for (size_t k = 0; k < g; k++) { size_t p = 776 + 6 * n + 12 * k, from = b.u16(p + 8), len = b.u16(p + 10); if (len < 2 || from + len > n) continue; for (size_t i = from; i + 1 < from + len; i++) { Vec3 a = at(i), c = at(i + 1); float l = length(c - a); if (l > 1 && l < 400) { o.push_back({a.x, a.y, a.z, l}); o.push_back({c.x, c.y, c.z, float((i * 7919) % 1000) / 1000}); } } } return o;
+}
 std::vector<Four> water(const std::string& text) {
     std::vector<Four> o; float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f; auto quad = [&](Vec3 a, Vec3 b, Vec3 c, Vec3 d) { for (auto& q : {a, b, c, c, b, d}) o.push_back({q.x, q.y, q.z, 1}); }; std::istringstream in(text);
     for (std::string l; std::getline(in, l);) { auto n = numbers(l); if (n.size() < 28) continue; Vec3 c[4]; for (size_t k = 0; k < 4; k++) c[k] = {n[k * 7], n[k * 7 + 1], n[k * 7 + 2]}; if (length(c[0] - c[3]) == 0) continue; quad(c[0], c[1], c[2], c[3]); if (std::abs(c[0].z) < 0.5f) for (auto& q : c) { x0 = std::min(x0, q.x); y0 = std::min(y0, q.y); x1 = std::max(x1, q.x); y1 = std::max(y1, q.y); } }

@@ -29,6 +29,9 @@ private:
 /// The game's sheets of water (water.dat) as corners of triangles, carried on to the horizon.
 std::vector<Four> water(const std::string& text);
 
+/// Far streets by night (distantlights.dat): two for each stretch of road, where it begins and its length, where it ends and a number of its own.
+std::vector<Four> farStreets(const std::string& file);
+
 /// A lamp stored in a model.
 struct Lamp { Vec3 at, aim, color; float range = 0, power = 0, corona = 0, cone = 0; bool spot = false, signal = false; };
 std::vector<Lamp> lamps(const Resource& r, size_t drawable);

@@ -7,7 +7,7 @@
 #include <wrl/client.h>
 
 /// A moment to draw. `still` takes the exposure straight to where it would end up; `dt` is how long the last picture was up.
-struct Take { iv::View view; std::vector<iv::Showing> cast; const std::vector<iv::Standing>* city = nullptr; const iv::LampGrid* lamps = nullptr; std::shared_ptr<const std::vector<iv::Four>> sea; iv::Mood mood; std::vector<iv::Glow> beams; iv::Cloud smoke; float drift = 0, dt = 1 / 30.f; bool still = false; };
+struct Take { iv::View view; std::vector<iv::Showing> cast; const std::vector<iv::Standing>* city = nullptr; const iv::LampGrid* lamps = nullptr; std::shared_ptr<const std::vector<iv::Four>> sea, distant; iv::Mood mood; std::vector<iv::Glow> beams; iv::Cloud smoke; float drift = 0, dt = 1 / 30.f; bool still = false; /* nobody on the streets */ bool empty = false; };
 /// Everything of a scene that is on the graphics card. Any thread may add to it, so that nothing has to wait while a scene plays.
 class Stock {
 public:
