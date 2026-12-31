@@ -1,5 +1,8 @@
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths-ignore: ['docs/**', '**.md']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -44,7 +47,3 @@ jobs:
             "SCAN $($f.Name) result $LASTEXITCODE, $((Get-FileHash $f).Hash)"
           }
           exit 0
-      - uses: actions/upload-artifact@v4
-        with:
-          name: WinIV
-          path: build/Release/WinIV.exe

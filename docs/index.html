@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WinIV: explore GTA IV on Windows</title>
+<meta name="description" content="Open Grand Theft Auto IV's files, install mods you can take back out, and watch its cutscenes in 3D. The Windows version of MacIV, being built now.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="logo.svg">
+<style>
+:root { --red: #f25022; --green: #7fba00; --blue: #00a4ef; --yellow: #ffb900; --ink: #000; --paper: #fff; --quiet: #5c5c5c; --edge: clamp(20px, 5vw, 80px); --out: cubic-bezier(.1, .9, .2, 1); }
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--paper); color: var(--ink); -webkit-text-size-adjust: 100%; }
+body { font: 400 18px/1.5 "Segoe UI", -apple-system, system-ui, sans-serif; overflow-x: hidden; }
+a { color: inherit; }
+img { display: block; max-width: 100%; height: auto; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+.home { min-height: 100vh; min-height: 100dvh; padding: 40px var(--edge); display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, min(56vw, 84vh)); gap: clamp(28px, 6vw, 110px); align-items: center; }
+h1 { font-size: clamp(76px, 10vw, 156px); font-weight: 200; line-height: 1; letter-spacing: -.03em; margin-left: -.05em; }
+.lead { font-size: clamp(24px, 2.4vw, 34px); font-weight: 300; line-height: 1.25; margin-top: 18px; max-width: 15em; }
+.state { margin-top: 22px; max-width: 27em; }
+.links { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 6px 26px; }
+.links a { text-underline-offset: 4px; padding: 6px 0; }
+.small { color: var(--quiet); font-size: 14px; max-width: 34em; margin-top: 44px; }
+
+/* The logo, big enough to use: the same measures as logo.svg without its white rim. */
+.four { position: relative; aspect-ratio: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 2.857%; }
+.four a { background: var(--c); color: var(--ink); text-decoration: none; padding: clamp(12px, 1.6vw, 24px); font-size: clamp(19px, 2vw, 30px); font-weight: 300; line-height: 1.15; display: flex; transition: transform .18s var(--out); }
+.four a:nth-of-type(2n) { justify-content: flex-end; }
+.four a:nth-of-type(n + 3) { align-items: flex-end; }
+.four a:hover { transform: scale(.975); }
+.four a:active { transform: scale(.94); }
+.four svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+section { background: var(--c); padding: 34px var(--edge) 70px; }
+.js section { position: fixed; inset: 0; overflow-y: auto; visibility: hidden; clip-path: inset(var(--t) var(--r) var(--b) var(--l)); transition: clip-path .5s var(--out), visibility 0s .5s; }
+.js section.on { visibility: visible; clip-path: inset(0); transition: clip-path .5s var(--out); }
+html.open { overflow: hidden; }
+.inner { opacity: 1; max-width: 1200px; }
+.js .inner { opacity: 0; transform: translateY(26px); transition: opacity .15s, transform .15s; }
+.js .on .inner { opacity: 1; transform: none; transition: opacity .35s .18s, transform .5s .18s var(--out); }
+.back { display: inline-grid; place-items: center; width: 48px; height: 48px; border: 2px solid var(--ink); border-radius: 50%; }
+.back svg { width: 22px; fill: none; stroke: var(--ink); stroke-width: 2.4; }
+.back:hover { background: var(--ink); }
+.back:hover svg { stroke: var(--paper); }
+html:not(.js) .back { display: none; }
+h2:focus { outline: none; }
+h2 { font-size: clamp(46px, 6.4vw, 96px); font-weight: 200; line-height: 1.05; letter-spacing: -.02em; margin: 22px 0 16px -.04em; }
+section p { max-width: 36em; }
+section p + p { margin-top: 12px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: clamp(26px, 4vw, 64px); align-items: start; margin-top: 8px; }
+figcaption { font-size: 14px; margin-top: 8px; }
+ul { list-style: none; padding: 0; margin-top: 24px; }
+li { padding: 11px 0; border-top: 1px solid rgb(0 0 0 / .35); max-width: 36em; }
+.steps { columns: 2; column-gap: clamp(26px, 4vw, 64px); margin-top: 32px; }
+.steps li { break-inside: avoid; display: grid; grid-template-columns: 34px 1fr; padding: 13px 0; }
+.steps svg { width: 20px; height: 20px; margin-top: 4px; fill: none; stroke: var(--ink); stroke-width: 2.4; }
+.steps b { font-weight: 600; }
+.steps .later { border-top-color: rgb(0 0 0 / .35); }
+
+@media (max-width: 900px) { .home { grid-template-columns: minmax(0, 1fr); padding-top: 28px; align-items: start; } .four { order: -1; } .two { grid-template-columns: minmax(0, 1fr); } .steps { columns: 1; } .small { margin-top: 28px; } }
+@media (min-width: 560px) and (max-width: 900px) { .four { max-width: 520px; } }
+@media (prefers-reduced-motion: reduce) { *, .js section, .js section.on, .js .inner, .js .on .inner { transition: none; } }
+</style>
+</head>
+<body>
+<script>document.documentElement.classList.add("js")</script>
+<main class="home">
+  <div>
+    <h1>WinIV</h1>
+    <p class="lead">Open up Grand Theft Auto IV on your PC.</p>
+    <p class="state">WinIV is the Windows version of MacIV. It's still being built, so you can't download it yet. It comes out together with MacIV 1.0.</p>
+    <p class="links"><a href="#progress">See how far it is</a><a href="https://ryanshami1.github.io/MacIV/">MacIV for Mac</a></p>
+    <p class="small">A fan project with no connection to Microsoft, Rockstar Games, Take-Two Interactive or OpenIV. No game files are included. You need your own copy of the game.</p>
+  </div>
+  <nav class="four" aria-label="What WinIV does">
+    <a href="#files" style="--c:var(--red)">files</a>
+    <a href="#mods" style="--c:var(--green)">mods</a>
+    <a href="#city" style="--c:var(--blue)">city</a>
+    <a href="#progress" style="--c:var(--yellow)">progress</a>
+    <svg viewBox="92 92 840 840" aria-hidden="true"><path transform="translate(512 512) scale(1.3) translate(-512 -590)" d="M266 430V750H362V430ZM410 430L526 750H642L758 430H656L584 640L512 430Z"/></svg>
+  </nav>
+</main>
+
+<section id="files" style="--c:var(--red)" aria-labelledby="h-files"><a class="back" href="#" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></a><div class="inner">
+  <h2 id="h-files" tabindex="-1">Every file in the game</h2>
+  <div class="two">
+    <div>
+      <p>Point WinIV at your game folder and search all its archives at once, for GTA IV and both episodes.</p>
+      <ul><li>Turn models around in 3D and save them as OBJ</li><li>Look at textures and save them as PNG</li><li>Play music, speech and sound effects, and save them as WAV</li><li>Read the game's text and its scripts</li><li>See the collision shapes that stop cars and people</li></ul>
+    </div>
+    <figure><img src="files.webp" alt="WinIV's files page with a list of files and a model of a cube" width="1280" height="800"><figcaption>A test build, showing made-up files</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="mods" style="--c:var(--green)" aria-labelledby="h-mods"><a class="back" href="#" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></a><div class="inner">
+  <h2 id="h-mods" tabindex="-1">Mods you can take back out</h2>
+  <div class="two">
+    <div>
+      <p>Drop a mod on the window: a folder, a .zip, .rar or .7z, or an OpenIV package. WinIV first shows which files it would change.</p>
+      <ul><li>It keeps the original of everything it changes</li><li>Switch each mod on and off, or all of them at once</li><li>Choose which one wins when two change the same file</li><li>Compare a file before and after</li><li>Pack your own changes as a mod to share</li></ul>
+    </div>
+    <figure><img src="mods.webp" alt="WinIV's mods page with two installed mods and the files one of them changes" width="1280" height="800"><figcaption>A test build, showing made-up mods</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="city" style="--c:var(--blue)" aria-labelledby="h-city"><a class="back" href="#" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></a><div class="inner">
+  <h2 id="h-city" tabindex="-1">Cutscenes and Liberty City</h2>
+  <div class="two">
+    <div>
+  <p>This part comes next. MacIV already does it on the Mac, and WinIV is going to do the same.</p>
+  <ul><li>Play the cutscenes in 3D with sound and subtitles, or leave the camera behind and fly around</li><li>Walk or fly through the city at any hour and in any weather, with its traffic and people</li><li>Make your own cutscenes and missions</li><li>Change how cars drive and what weapons do</li><li>Listen to the radio, watch TV and visit a tw@ café</li></ul>
+  <p style="margin-top:30px"><a href="https://ryanshami1.github.io/MacIV/#cutscenes">See it in MacIV</a></p>
+    </div>
+    <figure><img src="macos-city.webp" alt="A street in Liberty City in MacIV" width="1460" height="872"><figcaption>How it looks in MacIV, on a Mac</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="progress" style="--c:var(--yellow)" aria-labelledby="h-progress"><a class="back" href="#" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></a><div class="inner">
+  <h2 id="h-progress" tabindex="-1">How far it is</h2>
+  <p>WinIV gets everything MacIV has, one part at a time.</p>
+  <ul class="steps" id="steps"></ul>
+</div></section>
+
+<script>
+// 2 is done, 1 is being made, 0 comes later
+const steps = [[2, "Models, textures and text"], [2, "Sounds, scripts and collision"], [1, "Mods"], [0, "Changing files, textures, text, models and sounds"], [0, "Cutscenes in 3D"], [0, "Walking and flying through the city"], [0, "Map editor, traffic and weather"], [0, "Cars, weapons, clothes and radio"], [0, "Saves, phone, TV and websites"], [0, "Missions"]]
+document.getElementById("steps").innerHTML = steps.map(([s, n]) => `<li><svg viewBox="0 0 24 24" aria-hidden="true">${["<rect x='3' y='3' width='18' height='18'/>", "<rect x='3' y='3' width='18' height='18'/><path d='M3 12h18v9H3z' fill='#000'/>", "<path d='M3 13l6 6L21 5'/>"][s]}</svg><span>${s === 1 ? `<b>${n}</b>, being made now` : s === 2 ? `<b>${n}</b>, done` : n}</span></li>`).join("")
+
+// Each square grows until it fills the window, and goes back into its place.
+const home = document.querySelector(".home"), pages = [...document.querySelectorAll("section")], squares = [...document.querySelectorAll(".four a")]
+let from = null
+function place() { pages.forEach((p, i) => { const r = squares[i].getBoundingClientRect(), s = p.style; s.setProperty("--t", r.top + "px"); s.setProperty("--l", r.left + "px"); s.setProperty("--r", innerWidth - r.right + "px"); s.setProperty("--b", innerHeight - r.bottom + "px") }) }
+function show() {
+  const id = location.hash.slice(1), on = pages.find(p => p.id === id); place()
+  pages.forEach(p => p.classList.toggle("on", p === on)); document.documentElement.classList.toggle("open", !!on); home.inert = !!on
+  if (on) { from ??= document.activeElement; on.scrollTop = 0; on.querySelector("h2").focus({ preventScroll: true }) } else if (from) { from.focus?.({ preventScroll: true }); from = null }
+}
+addEventListener("hashchange", show); addEventListener("resize", place); show()
+document.querySelectorAll(".back").forEach(b => b.onclick = e => { e.preventDefault(); history.pushState(null, "", location.pathname + location.search); show() })
+addEventListener("popstate", show)
+addEventListener("keydown", e => { if (e.key === "Escape" && location.hash) document.querySelector(".on .back").click() })
+</script>
+</body>
+</html>

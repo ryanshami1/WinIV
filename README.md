@@ -1,7 +1,27 @@
 # WinIV
 
-MacIV for Windows, written in C++. It opens your own copy of GTA IV (1.0.8.0).
+[MacIV](https://github.com/ryanshami1/MacIV) for Windows, written in C++. It opens your own copy of Grand Theft Auto IV (1.0.8.0). [Website](https://ryanshami1.github.io/WinIV/)
 
-So far: a window with every file in the game's archives, search, a 3D viewer for models and collision, pictures, text, scripts, sounds and music, and saving files, PNG pictures, OBJ models and WAV sounds. The goal is everything MacIV has. It only reads the game's folder.
+**It isn't finished, and there's no download yet.** It comes out together with MacIV 1.0.
 
-GitHub builds it on every push. The program is under Actions, in the newest run, as **WinIV**. No game files or keys are in here.
+What is there so far:
+
+- every file in the game's archives, with search
+- a 3D viewer for models and collision, pictures, text, scripts, sounds and music
+- saving files, PNG pictures, OBJ models and WAV sounds
+- installing mods, switching them on and off, putting them in order, comparing, and taking them back out
+
+It has been checked against a real game's files on a Mac, but not used with a real game on Windows yet. [PLAN.md](PLAN.md) has what comes next.
+
+## Build it yourself
+
+You need Visual Studio 2022 with C++ and CMake.
+
+```
+cmake -B build -A x64
+cmake --build build --config Release
+```
+
+No game files or keys are in here. WinIV finds the archive key in your own `GTAIV.exe`.
+
+A fan project with no connection to Microsoft, Rockstar Games, Take-Two Interactive or OpenIV. Grand Theft Auto is a trademark of Take-Two Interactive.
