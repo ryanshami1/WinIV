@@ -4,6 +4,7 @@
 #include "../src/more.h"
 #include "../src/mods.h"
 #include "film.h"
+#include "../src/town.h"
 #include <set>
 #include <dwmapi.h>
 #include <mmsystem.h>
@@ -113,9 +114,12 @@ inline std::vector<fs::path> guesses() {
 struct Reel { std::shared_ptr<iv::Library> lib; std::vector<iv::SceneInfo> all; std::unique_ptr<iv::Depot> depot; };
 struct Movie { std::shared_ptr<Reel> from; std::string name; std::wstring status; std::shared_ptr<iv::Play> play; bool failed = false, run = false, /* its sound is in the speaker */ heard = false, flying = false, words = true, cityComing = false; double time = 0, ticked = 0, part = 0; iv::View own; float yaw = 0, pitch = 0; iv::Mood mood; /* when it was drawn last, and the piece that is saved as a clip */ double drawn = 0, from1 = 0, to1 = 0; std::atomic<bool> stop{false}; };
 
+/// A visit to the city. `show` is what is drawn, which is the town itself.
+struct Outing { std::shared_ptr<Reel> from; std::shared_ptr<iv::Town> town; std::shared_ptr<iv::Play> show; std::wstring trouble; iv::Mood mood; double ticked = 0, drawn = 0, age = 0; std::vector<iv::Zone> spots; };
+
 class App {
 public:
-    enum class Page { start, files, scenes, mods };
+    enum class Page { start, files, scenes, city, mods };
     HWND hwnd = nullptr; std::unique_ptr<Gpu> gpu; float w = 1280, h = 800, scale = 1; bool direct = false, calm = false;
     std::shared_ptr<iv::Library> lib; Page page = Page::start; int kind = -1; std::string archive; std::wstring search; std::vector<size_t> shown; size_t item = SIZE_MAX; std::shared_ptr<Content> content; Camera camera; int picture = 0, chosen = -1; Speaker speaker;
     std::wstring notice; bool busy = false, opening = false; std::string trouble; Reader reader = readItem;
@@ -136,7 +140,10 @@ public:
     void slider(Box b, float value, std::function<void(float)> set) { value = std::clamp(value, 0.f, 1.f); gpu->fill({b.x, b.y + b.h / 2 - 2, b.w, 4}, 0xFFFFFF, 0.2f); gpu->fill({b.x, b.y + b.h / 2 - 2, b.w * value, 4}, 0x3D7BFF); gpu->fill({b.x + b.w * value - 4, b.y + b.h / 2 - 9, 8, 18}, 0xFFFFFF); Hit m; m.b = {b.x - 6, b.y, b.w + 12, b.h}; auto go = [b, set](float x) { set(std::clamp((x - b.x) / b.w, 0.f, 1.f)); }; m.press = [this, go] { go(mx); }; m.drag = [go](float, float, float x, float) { go(x); }; hits.push_back(m); }
     // The cutscenes (film.cpp) ---------------------------------------------------
     std::shared_ptr<Reel> reel; bool reelBusy = false, full = false; int tale = -1; std::wstring sought, foundFor; std::vector<size_t> found; Scroll reelScroll; size_t scene = 0, scenes = 0; std::shared_ptr<Movie> movie; std::unique_ptr<Film> film; fs::path filmTo; Box lastView; float seenX = 0, seenY = 0; double stirred = 0;
-    void readReel(); void siftReel(); void closeMovie(); void openScene(size_t n); void begin(std::shared_ptr<Movie> m, std::shared_ptr<iv::Play> p); void seekMovie(double t); void runMovie(bool on); void fly(bool on); Take takeAt(double t, bool still = false); float hour = 12; int weather = 0; double filmFrom = 0, filmEnd = 0; void photo(); void startFilm(const fs::path& to); void stepFilm(); void scenesPage(float x0); void setFull(bool on); void sceneKey(WPARAM k);
+    void readReel(); void siftReel(); void closeMovie(); void openScene(size_t n); void begin(std::shared_ptr<Movie> m, std::shared_ptr<iv::Play> p); void seekMovie(double t); void runMovie(bool on); void fly(bool on); Take takeAt(double t, bool still = false); float hour = 12; int weather = 0; double filmFrom = 0, filmEnd = 0; void photo(); void photo(const Take& k, const std::wstring& name); static void fillTake(Take& k, const iv::Play& p, iv::Mood& mood, double t, float at, int sky); void startFilm(const fs::path& to); void stepFilm(); void scenesPage(float x0); void setFull(bool on); void sceneKey(WPARAM k);
+    // The city (city.cpp) --------------------------------------------------------
+    std::shared_ptr<Outing> outing; float dayTime = 17.4f; int sky = 1; bool flows = false, busyStreets = true; std::string townOf; std::wstring placeSought; Scroll placeScroll;
+    void leaveCity(); void enterCity(const std::string& episode); void cityPage(float x0); void cityKey(WPARAM k); Take cityTake(bool still);
     std::wstring within, soughtFor; std::vector<size_t> seen; const Content* soughtIn = nullptr;
     void seek() { if (soughtIn == content.get() && soughtFor == within) return; soughtIn = content.get(); soughtFor = within; seen.clear(); lines.at = 0; auto q = iv::lower(narrow(within)); for (size_t i = 0; i < content->lines.size(); i++) if (q.empty() || iv::lower(narrow(content->lines[i])).find(q) != std::string::npos) seen.push_back(i); }
 
@@ -146,8 +153,8 @@ public:
         work([this, p, memo]() mutable -> Act { std::shared_ptr<iv::Library> l; std::string bad; try { l = std::make_shared<iv::Library>(p, memo); } catch (const std::exception& e) { bad = e.what(); }
             return [this, l, bad, p, memo] { busy = false; if (!l) { trouble = bad; return; } this->memo = memo; keep(iv::text(l->root)); take(l); if (!l->problems.empty() && notice.empty()) notice = number(l->problems.size()) + L" archives couldn't be read"; }; });
     }
-    void take(std::shared_ptr<iv::Library> l) { closeMovie(); reel.reset(); lib = l; scenes = size_t(std::count_if(l->items.begin(), l->items.end(), [](auto& i) { return i.name.size() > 4 && iv::lower(i.name.substr(i.name.size() - 4)) == ".cut"; })); compare.reset(); plan.reset(); shop.reset(); coming.reset(); paint.reset(); typing = nullptr; for (auto& c : count) c = 0; for (auto& i : l->items) count[int(i.kind)]++; item = SIZE_MAX; content.reset(); kind = -1; archive.clear(); search.clear(); go(Page::start); sift(); }
-    void go(Page p) { if (p != page && !leave()) return; if (p != page) since = now(); if (page == Page::scenes && p != page) { setFull(false); closeMovie(); } page = p; typing = nullptr; if (p != Page::files) speaker.stop(); if (p == Page::mods || compare) { compare.reset(); item = SIZE_MAX; content.reset(); coming.reset(); paint.reset(); } }
+    void take(std::shared_ptr<iv::Library> l) { leaveCity(); closeMovie(); reel.reset(); lib = l; scenes = size_t(std::count_if(l->items.begin(), l->items.end(), [](auto& i) { return i.name.size() > 4 && iv::lower(i.name.substr(i.name.size() - 4)) == ".cut"; })); compare.reset(); plan.reset(); shop.reset(); coming.reset(); paint.reset(); typing = nullptr; for (auto& c : count) c = 0; for (auto& i : l->items) count[int(i.kind)]++; item = SIZE_MAX; content.reset(); kind = -1; archive.clear(); search.clear(); go(Page::start); sift(); }
+    void go(Page p) { if (p != page && !leave()) return; if (p != page) since = now(); if (page == Page::scenes && p != page) { setFull(false); closeMovie(); } if (page == Page::city && p != page) { setFull(false); leaveCity(); } page = p; typing = nullptr; if (p != Page::files) speaker.stop(); if (p == Page::mods || compare) { compare.reset(); item = SIZE_MAX; content.reset(); coming.reset(); paint.reset(); } }
     void sift() {
         shown.clear(); files.at = 0; if (!lib) return; auto q = iv::lower(narrow(search));
         for (size_t i = 0; i < lib->items.size(); i++) { auto& x = lib->items[i]; if (kind >= 0 && int(x.kind) != kind) continue; if (!archive.empty() && x.archive != archive) continue; if (!q.empty() && iv::lower(x.name).find(q) == std::string::npos) continue; shown.push_back(i); }
@@ -162,7 +169,7 @@ public:
     /// False when everything on the graphics card has to be made anew.
     bool draw() {
         hits.clear(); moving = false; gpu->begin(scale); float t = calm ? 1 : std::min(1.0f, float(now() - since) / 0.45f), ease = 1 - std::pow(1 - t, 4.0f); gpu->fade = 1;
-        if (!lib) setup(); else { header(); gpu->fade = ease; float dx = (1 - ease) * 70; if (page == Page::start) startPage(28 + dx); else if (page == Page::mods) modsPage(28 + dx); else if (page == Page::scenes) scenesPage(28 + dx); else filesPage(28 + dx); gpu->fade = 1; }
+        if (!lib) setup(); else { header(); gpu->fade = ease; float dx = (1 - ease) * 70; if (page == Page::start) startPage(28 + dx); else if (page == Page::mods) modsPage(28 + dx); else if (page == Page::scenes) scenesPage(28 + dx); else if (page == Page::city) cityPage(28 + dx); else filesPage(28 + dx); gpu->fade = 1; }
         if (!notice.empty()) { float x = gpu->width(notice, 13) + 28; Box b{w - x - 28, 32, x, 32}; gpu->fill(b, look::cobalt); gpu->text(notice, b, 13, 0xFFFFFF, 1, 400, 1); tap(b, [this] { notice.clear(); }); }
         moving = moving || t < 1 || busy || opening || speaker.playing(); return gpu->end();
     }
@@ -172,12 +179,13 @@ public:
         gpu->text(L"where is your GTA IV?", {x, y + 130, 700, 40}, 26, 0xFFFFFF, 1, 300); gpu->text(L"Choose the folder with GTAIV.exe in it. WinIV only reads the files, until you install a mod or change something yourself.", {x, y + 174, std::min(620.0f, w - 2 * x), 50}, 15, 0xFFFFFF, look::dim, 400, 0, true);
         button(L"choose the folder", x, y + 236, [this] { if (auto p = pickFolder()) load(*p); }); if (!trouble.empty()) gpu->text(wide(trouble), {x, y + 288, std::min(620.0f, w - 2 * x), 80}, 15, 0xFF8A5C, 1, 400, 0, true);
     }
-    void header() { gpu->logo({28, 26, 40, 40}, true); float x = 90; for (auto [p, n] : {std::pair{Page::start, L"start"}, {Page::files, L"files"}, {Page::scenes, L"cutscenes"}, {Page::mods, L"mods"}}) { float k = gpu->width(n, 40, 200); Box b{x, 14, k + 4, 60}; bool on = page == p; gpu->text(n, b, 40, 0xFFFFFF, on ? 1 : over(b) ? 0.7f : 0.4f, 200); tap(b, [this, p = p] { go(p); }); x += k + 36; } }
+    void header() { gpu->logo({28, 26, 40, 40}, true); float x = 90; for (auto [p, n] : {std::pair{Page::start, L"start"}, {Page::files, L"files"}, {Page::scenes, L"cutscenes"}, {Page::city, L"city"}, {Page::mods, L"mods"}}) { float k = gpu->width(n, 40, 200); Box b{x, 14, k + 4, 60}; bool on = page == p; gpu->text(n, b, 40, 0xFFFFFF, on ? 1 : over(b) ? 0.7f : 0.4f, 200); tap(b, [this, p = p] { go(p); }); x += k + 36; } }
     void startPage(float x0) {
         float x = x0, y = 104, side = 150, gap = 8; gpu->text(L"your game", {x, y, 500, 30}, 20, 0xFFFFFF, 1, 300); y += 40;
         auto tile = [&](const std::wstring& name, const std::wstring& value, uint32_t c, bool big, Act go) { float k = big ? side * 2 + gap : side; if (x > x0 && x + k > w - 28) { x = x0; y += side + gap; } Box b{x, y, k, side}; bool o = over(b); gpu->fill(b, c); if (o) gpu->frame(b, 0xFFFFFF, 0.7f, 2); gpu->text(value, {x + 14, y + 66, k - 20, 44}, big ? 38.0f : 27.0f, 0xFFFFFF, 1, 300); gpu->text(name, {x + 14, y + 112, k - 20, 24}, 14); tap(b, go); x += k + gap; };
         tile(L"files", number(lib->items.size()), look::cobalt, true, [this] { kind = -1; archive.clear(); search.clear(); sift(); go(Page::files); });
         if (scenes) tile(L"cutscenes", number(scenes), look::magenta, true, [this] { go(Page::scenes); });
+        if (std::any_of(lib->items.begin(), lib->items.end(), [](auto& i) { return !i.entry && iv::lower(i.name) == "common/data/info.zon"; })) tile(L"walk around the city", L"liberty city", 0x00A300, true, [this] { go(Page::city); });
         for (int k = 0; k < iv::kinds; k++) if (count[k]) tile(wide(iv::title(iv::Kind(k))), number(count[k]), color(iv::Kind(k)), false, [this, k] { kind = k; archive.clear(); search.clear(); sift(); go(Page::files); });
         y += side + 34; gpu->text(L"game folder", {x0, y, 500, 28}, 20, 0xFFFFFF, 1, 300); gpu->text(wide(iv::text(lib->root)), {x0, y + 32, w - x0 - 28, 24}, 14, 0xFFFFFF, look::dim); button(L"choose another", x0, y + 66, [this] { if (auto p = pickFolder()) load(*p); });
         if (busy) dots(x0, y + 116, 300); if (!trouble.empty()) gpu->text(wide(trouble), {x0, y + 108, 600, 60}, 14, 0xFF8A5C, 1, 400, 0, true);
@@ -243,9 +251,9 @@ public:
     void up() { held = nullptr; if (auto r = released) { released = nullptr; r(); } if (!armed || !pressed.has(mx, my)) { armed = false; return; } armed = false; for (size_t i = hits.size(); i-- > 0;) if (hits[i].b.has(mx, my) && hits[i].click) { auto c = hits[i].click; c(); return; } }
     void twice() { for (size_t i = hits.size(); i-- > 0;) if (hits[i].b.has(mx, my)) { if (hits[i].twice) { auto c = hits[i].twice; c(); } else { down(); } return; } }
     void wheel(float n) { for (size_t i = hits.size(); i-- > 0;) if (hits[i].b.has(mx, my) && hits[i].wheel) { auto c = hits[i].wheel; c(n); return; } }
-    void type(wchar_t c) { if (!lib || paint || coming) return; if (typing) { if (c == 27 || c == 13) typing = nullptr; else if (c == 8) { if (!typing->empty()) typing->pop_back(); } else if (c >= 32 && c != 127 && typing->size() < 80) *typing += c; return; } if (page == Page::mods || page == Page::scenes) return; if (c == L' ' && page == Page::files && content && content->what == What::clips && search.empty()) return; if (c == 27) { search.clear(); sift(); return; } if (c == 8) { if (!search.empty()) { search.pop_back(); sift(); } return; } if (c < 32 || c == 127) return; if (page != Page::files) go(Page::files); search += c; sift(); }
+    void type(wchar_t c) { if (!lib || paint || coming) return; if (typing) { if (c == 27 || c == 13) typing = nullptr; else if (c == 8) { if (!typing->empty()) typing->pop_back(); } else if (c >= 32 && c != 127 && typing->size() < 80) *typing += c; return; } if (page == Page::mods || page == Page::scenes || page == Page::city) return; if (c == L' ' && page == Page::files && content && content->what == What::clips && search.empty()) return; if (c == 27) { search.clear(); sift(); return; } if (c == 8) { if (!search.empty()) { search.pop_back(); sift(); } return; } if (c < 32 || c == 127) return; if (page != Page::files) go(Page::files); search += c; sift(); }
     void key(WPARAM k) {
-        if (paint) { if (k == 'Z' && GetKeyState(VK_CONTROL) < 0) paint->easel.undo(); return; } if (coming) return; if (page == Page::scenes) { sceneKey(k); return; } if (k == VK_SPACE && !typing && page == Page::files && content && content->what == What::clips) { run = !run; ticked = now(); return; }
+        if (paint) { if (k == 'Z' && GetKeyState(VK_CONTROL) < 0) paint->easel.undo(); return; } if (coming) return; if (page == Page::scenes) { sceneKey(k); return; } if (page == Page::city) { cityKey(k); return; } if (k == VK_SPACE && !typing && page == Page::files && content && content->what == What::clips) { run = !run; ticked = now(); return; }
         if (!lib || page != Page::files) return; if (GetKeyState(VK_CONTROL) < 0 && k == 'V') { if (IsClipboardFormatAvailable(CF_UNICODETEXT) && OpenClipboard(hwnd)) { if (auto d = GetClipboardData(CF_UNICODETEXT)) if (auto p = static_cast<const wchar_t*>(GlobalLock(d))) { for (; *p && search.size() < 200; p++) if (*p >= 32) search += *p; GlobalUnlock(d); } CloseClipboard(); sift(); } return; }
         if (shown.empty() || (k != VK_UP && k != VK_DOWN)) return; auto p = std::find(shown.begin(), shown.end(), item); size_t n = p == shown.end() ? 0 : size_t(p - shown.begin()); if (p != shown.end()) { if (k == VK_DOWN && n + 1 < shown.size()) n++; if (k == VK_UP && n) n--; } float room = h - 126 - 20 - 42; files.at = std::clamp(files.at, float(n + 1) * 44 - room, float(n) * 44); open(shown[n]);
     }

@@ -5,7 +5,7 @@
 #include <cmath>
 
 namespace iv {
-inline Data softDraw(const Cutscene& c, double t, int W, int H) {
+inline Data softDraw(const Play& c, double t, int W, int H) {
     Data out(size_t(W) * size_t(H) * 4, 255); std::vector<float> depth(size_t(W) * size_t(H), 0); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { auto p = &out[(size_t(y) * size_t(W) + size_t(x)) * 4]; p[0] = 150; p[1] = 170; p[2] = 190; } auto v = c.camera(t); if (!v) return out;
     Vec3 f = turn(v->turn, {0, 1, 0}), r = turn(v->turn, {1, 0, 0}), u = turn(v->turn, {0, 0, 1}); float ky = 1 / std::tan(v->fov * 3.14159265f / 360), kx = ky * float(H) / float(W); auto lights = c.lights(t); std::map<const Texture*, Data> seen; struct P { float x, y, w, u, v, l; Vec3 at, n; };
     auto draw = [&](const Mesh& m, const std::shared_ptr<const Texture>& tex, Vec3 tint, const std::vector<Matrix>& skin, bool city, bool glass) {

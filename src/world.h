@@ -7,6 +7,8 @@ namespace iv {
 struct Placement { uint32_t object = 0; Vec3 at; Quat turn; float farthest = 0; };
 struct MapObject { std::string name, txd, dictionary; float farthest = 100; /* the hours it shows, one bit each: lit windows are separate objects that come on at night */ uint32_t hours = 0xFFFFFF; };
 
+/// A parking space, and a particular car if the game asks for one.
+struct Parking { Vec3 at, way; uint32_t model = 0; };
 /// The game's map: what objects there are (.ide) and where they stand (.wpl).
 class World {
 public:
@@ -17,7 +19,7 @@ public:
     std::vector<Item> around(const std::vector<Vec3>& eyes, float radius, float farthest, const Gone& gone = {}) const;
     const iv::Item* file(const std::string& name) const { auto i = files.find(name); return i == files.end() ? nullptr : i->second; }
     const std::string* parent(const std::string& txd) const { auto i = parents.find(txd); return i == parents.end() ? nullptr : &i->second; }
-    std::unordered_map<uint32_t, MapObject> objects; std::vector<Placement> placed;
+    std::unordered_map<uint32_t, MapObject> objects; std::vector<Placement> placed; std::vector<Parking> parking;
 private:
     std::vector<Placement> placements(const Blob& b) const; void ide(const std::string& text);
     std::unordered_map<std::string, const iv::Item*> files; std::unordered_map<std::string, std::string> parents; std::unordered_map<uint32_t, std::vector<Placement>> rooms; std::vector<std::vector<int>> details; std::vector<bool> standIn, lod; std::vector<Placement> ship;
@@ -35,16 +37,18 @@ class Depot {
 public:
     explicit Depot(const Library& lib); const Library& lib;
     /// A person, a car or a loose thing by its name.
-    std::shared_ptr<const Thing> get(const std::string& name, const std::string& episode, const std::vector<Wear>& wear = {}, const std::vector<int>& paint = {}, const std::vector<Prop>& worn = {});
+    std::shared_ptr<const Thing> get(const std::string& name, const std::string& episode, const std::vector<Wear>& wear = {}, const std::vector<int>& paint = {}, const std::vector<Prop>& worn = {}, int level = 0);
     std::shared_ptr<const Thing> get(const MapObject& o, const std::string& episode);
     const World& world(const std::string& episode); std::shared_ptr<const TimeCycle> cycle(const std::string& episode) const; std::shared_ptr<const std::vector<Four>> sea; std::vector<Vec3> colors;
     const Item* find(const std::string& file, const std::string& episode) const; std::string loose(const std::string& name) const;
     /// Lets go of everything that was made, which can be a lot. What is still in use stays until it isn't.
     void forget() { std::lock_guard g(lock); things.clear(); shelves.clear(); }
+    /// Lets go of what nobody else holds any more.
+    void tidy();
 private:
     using Shelf = std::unordered_map<uint32_t, std::shared_ptr<const Texture>>; using Look = std::function<std::shared_ptr<const Texture>(const std::string&)>;
     std::shared_ptr<const Shelf> shelf(const Item* i); static Shelf shelved(Textures t); void add(Thing& t, std::vector<Mesh> m, const Look& look, const std::vector<Vec3>& paint = {}) const;
-    void person(Thing& t, const std::string& n, const Item& f, const std::string& e, const std::vector<Wear>& wear, const std::vector<Prop>& worn); void player(Thing& t, const std::string& e, const std::vector<Wear>& wear); void car(Thing& t, const std::string& n, const Item& f, const std::string& e, const std::vector<int>& paint);
+    void person(Thing& t, const std::string& n, const Item& f, const std::string& e, const std::vector<Wear>& wear, const std::vector<Prop>& worn, int level); void player(Thing& t, const std::string& e, const std::vector<Wear>& wear); void car(Thing& t, const std::string& n, const Item& f, const std::string& e, const std::vector<int>& paint, int level);
     std::shared_ptr<const Thing> kept(const std::string& key, const std::function<void(Thing&)>& make);
     std::mutex lock; std::map<std::string, std::shared_ptr<const Thing>> things; std::map<const Item*, std::shared_ptr<const Shelf>> shelves; std::map<std::string, std::unique_ptr<World>> worlds; std::unordered_map<std::string, const Item*> files; std::map<std::string, std::map<std::string, const Item*>> wardrobe;
 };

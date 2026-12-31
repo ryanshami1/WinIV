@@ -35,7 +35,9 @@ public:
     Skeleton() = default; explicit Skeleton(std::vector<Bone> b); static Skeleton read(const Resource& r, size_t drawable);
     int find(const std::string& name) const;
     /// Where each bone is in the model, for one or more clips (the body first, then the face).
-    std::vector<Matrix> pose(const std::vector<const Clip*>& clips, float t) const;
+    std::vector<Matrix> pose(const std::vector<const Clip*>& clips, float t) const { return pose(clips, t, nullptr, 0); }
+    /// The same, with the body from the ribs up doing something else.
+    std::vector<Matrix> pose(const std::vector<const Clip*>& clips, float t, const Clip* above, float when) const;
     /// What moves the model's corners from rest into a pose.
     std::vector<Matrix> skin(const std::vector<Matrix>& pose) const;
 private:

@@ -25,7 +25,8 @@ struct Matrix { float m[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}}; Vec3
 
 Textures textures(const Resource& r, size_t at = 0);
 Textures embedded(const Resource& r, size_t drawable);
-std::vector<Mesh> meshes(const Resource& r, size_t drawable, const std::vector<Material>& inherit = {});
+/// `level` 1 and up ask for a simpler shape, for things far away.
+std::vector<Mesh> meshes(const Resource& r, size_t drawable, const std::vector<Material>& inherit = {}, int level = 0);
 std::vector<Matrix> skeleton(const Resource& r, size_t drawable);
 std::vector<Material> materials(const Resource& r, size_t drawable);
 

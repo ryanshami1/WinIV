@@ -57,9 +57,10 @@ Skeleton Skeleton::read(const Resource& r, size_t d) {
 int Skeleton::find(const std::string& n) const { for (size_t i = 0; i < bones.size(); i++) if (bones[i].name == n) return int(i); return -1; }
 /// Splits a rotation into a swing and a twist about the bone's own first direction.
 static std::pair<Quat, float> split(Quat d) { float l = std::sqrt(d.x * d.x + d.w * d.w); if (l < 1e-4f) return {d, 0.f}; const float pi = 3.14159265f; float a = 2 * std::atan2(d.x, d.w); if (a > pi) a -= 2 * pi; else if (a < -pi) a += 2 * pi; return {d * back({d.x / l, 0, 0, d.w / l}), a}; }
-std::vector<Matrix> Skeleton::pose(const std::vector<const Clip*>& clips, float t) const {
+std::vector<Matrix> Skeleton::pose(const std::vector<const Clip*>& clips, float t, const Clip* above, float when) const {
+    std::vector<char> high(bones.size()); if (above) for (size_t i = 0; i < bones.size(); i++) high[i] = lower(bones[i].name).find("spine1") != std::string::npos || (bones[i].parent >= 0 && high[size_t(bones[i].parent)]);
     std::vector<Matrix> g; std::vector<Quat> way; g.reserve(bones.size()); way.reserve(bones.size());
-    for (auto& b : bones) { Vec3 p = b.at; Quat q = b.turn; for (auto c : clips) { if (auto x = c->vector(t, track::position, b.id)) p = *x; if (auto x = c->rotation(t, track::rotation, b.id)) q = *x; } way.push_back(q); auto l = place(p, q); g.push_back(b.parent >= 0 ? g[size_t(b.parent)] * l : l); }
+    for (auto& b : bones) { Vec3 p = b.at; Quat q = b.turn; if (high[way.size()]) { if (auto x = above->vector(when, track::position, b.id)) p = *x; if (auto x = above->rotation(when, track::rotation, b.id)) q = *x; } else for (auto c : clips) { if (auto x = c->vector(t, track::position, b.id)) p = *x; if (auto x = c->rotation(t, track::rotation, b.id)) q = *x; } way.push_back(q); auto l = place(p, q); g.push_back(b.parent >= 0 ? g[size_t(b.parent)] * l : l); }
     for (auto& h : helpers) {
         if (h.end >= 0) { float a = split(back(bones[size_t(h.end)].turn) * way[size_t(h.end)]).second; g[h.bone] = g[h.limb] * place({}, around({1, 0, 0}, a * h.twist)) * h.rel; continue; }
         auto& b = bones[h.limb]; auto [s, a] = split(back(b.turn) * way[h.limb]); auto m = g[size_t(b.parent)] * place({}, b.turn * mix({}, s, h.swing) * around({1, 0, 0}, a * h.twist)); for (int k = 0; k < 3; k++) m.m[k][3] = g[h.limb].m[k][3]; g[h.bone] = m * h.rel;

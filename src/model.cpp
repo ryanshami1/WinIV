@@ -73,9 +73,9 @@ std::vector<Matrix> skeleton(const Resource& r, size_t d) {
     return out;
 }
 
-std::vector<Mesh> meshes(const Resource& r, size_t d, const std::vector<Material>& inherit) {
+std::vector<Mesh> meshes(const Resource& r, size_t d, const std::vector<Material>& inherit, int level) {
     std::vector<Mesh> out; auto mats = materials(r, d); if (mats.empty()) mats = inherit; const Blob& v = r.v;
-    std::optional<size_t> lod; for (size_t i = 0; i < 4 && !lod; i++) if (auto l = r.ptr(d + 0x40 + 4 * i); l && !r.list(*l).empty()) lod = l;
+    std::optional<size_t> lod; for (size_t i = 0; i < 4 && (!lod || level > 0); i++) if (auto l = r.ptr(d + 0x40 + 4 * i); l && !r.list(*l).empty()) { if (lod) level--; lod = l; }
     if (!lod) return out;
     for (size_t m : r.list(*lod)) {
         auto map = r.ptr(m + 0x10); size_t gi = 0;

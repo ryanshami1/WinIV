@@ -23,6 +23,7 @@ struct SceneLight { Vec3 at; float range = 1; Vec3 color, aim; float cone = 0; }
 struct Standing { std::shared_ptr<const Thing> thing; std::vector<Matrix> at; bool indoors = false; };
 /// A piece of city with its lamps.
 struct Place { std::vector<Standing> things; LampGrid lamps; };
+Place placeAround(Depot& depot, const std::string& episode, const std::vector<Vec3>& eyes, float radius, float farthest, const World::Gone& gone = {}, const std::atomic<bool>* stop = nullptr, const std::function<void(double)>& told = nullptr);
 
 /// All cutscenes of a game with their sound.
 struct SoundSpan { const Item* file; double from, at, length; };
@@ -34,7 +35,7 @@ struct Play {
     virtual ~Play() = default; Sound sound; virtual double duration() const = 0;
     /// Nothing when the game has no animation for this scene.
     virtual std::optional<View> camera(double t) const = 0; virtual std::vector<Showing> cast(double t) const = 0; virtual std::vector<SceneLight> lights(double t) const = 0; virtual const std::vector<Standing>& city(double t) const = 0; virtual std::string line(double t) const = 0;
-    virtual const LampGrid* lamps(double) const { return nullptr; } std::shared_ptr<const TimeCycle> cycle; std::shared_ptr<const std::vector<Four>> sea; bool roofed(double t, Vec3 eye) const;
+    virtual const LampGrid* lamps(double) const { return nullptr; } /* small lights that move, like those of cars */ virtual std::vector<Glow> beams(double) const { return {}; } std::shared_ptr<const TimeCycle> cycle; std::shared_ptr<const std::vector<Four>> sea; bool roofed(double t, Vec3 eye) const;
 };
 /// The light on what is seen. It remembers the last picture: a cut changes the light at once, walking through a door takes a moment.
 struct Mood { Daylight light; Vec3 sun; float hour = 12, night = 0, lampPower = 1, inside = 0; Weather weather = Weather::clear; bool jumped = true; std::vector<SceneLight> spots; void look(const Play& p, double t, const View& v, float hour, Weather w, float dt); private: std::optional<View> last; Vec3 roofAt{1e9f, 0, 0}; bool roof = false; };

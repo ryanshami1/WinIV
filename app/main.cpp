@@ -2,6 +2,8 @@
 #include "app.h"
 #include "../src/stroll.h"
 
+/// The made-up street with a few cars' lights in it.
+struct Traffic : iv::sample::Stroll { std::vector<iv::Glow> beams(double) const override { std::vector<iv::Glow> o; for (int i = 0; i < 6; i++) for (float x : {-0.7f, 0.7f}) o.push_back({{(i % 2 ? 2.6f : -2.6f) + x, float(i) * 7 - 12, 0.4f, 0.5f}, i % 2 ? iv::Four{3.4f, 0.22f, 0.12f, 0.25f} : iv::Four{8, 7.7f, 6.4f, 0.4f}, {0, 0, 0, 2}}); return o; } };
 /// Pictures of every page with made-up things, for the build machine, which has no game.
 static int shots(const fs::path& to) {
     fs::create_directories(to); App a; a.direct = a.calm = true; a.gpu = std::make_unique<Gpu>(true); a.gpu->offscreen(1280, 800); auto shoot = [&](const char* n) { a.draw(); a.gpu->savePng(to / n); }; shoot("1-setup.png");
@@ -39,6 +41,8 @@ static int shots(const fs::path& to) {
         auto m = std::make_shared<Movie>(); m->from = r; m->name = "made_up_0"; a.scene = 0; a.begin(m, std::make_shared<iv::sample::Stroll>()); a.seekMovie(0.6); shoot("q-cutscene.png"); a.fly(true); m->own.eye = {7, -14, 9}; m->yaw = 0.35f; m->pitch = -0.45f; shoot("r-free camera.png"); m->own.eye = {0, -30, 3}; m->yaw = 0; m->pitch = 0.1f; a.hour = 21.5f; shoot("t-night.png"); a.hour = 19; a.weather = 3; m->own.eye = {0, 45, 5}; m->pitch = -0.02f; shoot("u-evening and water.png"); a.hour = 12; a.weather = 0; a.fly(false); a.seekMovie(2.6); a.setFull(true); shoot("s-full screen.png"); a.setFull(false);
         std::ofstream log(to / "sample.txt", std::ios::app); auto one = a.gpu->shoot(a.takeAt(1), 640, 360), two = a.gpu->shoot(a.takeAt(1.3), 640, 360); if (one == two || one.size() != 640 * 360 * 4) return 26; auto v = to / "stroll.mp4"; bool made2 = false; m->from1 = 1; m->to1 = 3; try { a.startFilm(v); made2 = true; for (int i = 0; a.film && i < 4000; i++) a.stepFilm(); log << "video: " << narrow(a.notice) << ", " << (fs::exists(v) ? fs::file_size(v) : 0) << " bytes\n"; } catch (const std::exception& e) { log << "video: " << e.what() << "\n"; } if (made2 && (a.film || !fs::exists(v) || fs::file_size(v) < 20000)) return 27; a.notice.clear();
         if (made2) { a.seekMovie(0); a.startFilm(to / "stopped.mp4"); a.stepFilm(); a.closeMovie(); if (fs::exists(to / "stopped.mp4")) return 28; } a.notice.clear(); a.closeMovie(); if (a.movie) return 29; }
+    { // the city page, with the made-up street in place of a real town
+        auto r = std::make_shared<Reel>(); r->lib = l; r->depot = std::make_unique<iv::Depot>(*l); a.reel = r; a.go(App::Page::city); a.draw(); if (!a.outing || !a.outing->town) return 30; auto& o = *a.outing; auto street = std::make_shared<Traffic>(); o.show = street; for (auto n : {"Broker", "Hove Beach", "Middle Park", "Star Junction", "Leftwood"}) o.spots.push_back({0, 0, 100, 100, n, "algonquin"}); auto& t = *o.town; t.eye = {2, -26, 4}; t.pitch = -0.08f; a.dayTime = 17.4f; a.sky = 0; shoot("v-city.png"); a.dayTime = 22; shoot("w-city at night.png"); a.key('G'); if (!t.walking) return 31; a.key('G'); a.key('T'); if (t.alive) return 32; a.key('T'); a.setFull(true); shoot("x-city full screen.png"); a.setFull(false); a.dayTime = 17.4f; a.go(App::Page::start); if (a.outing) return 33; }
     a.go(App::Page::files); a.open(2); if (safeName("..\\..\\x/y") != ".._.._x_y" || safeName("..") != "_" || safeName("nul") != "_nul") return 5; if (a.shown.size() != 400) return 3; a.type(L'9'); bool less = a.shown.size() < 400 && !a.shown.empty(); a.type(8); return less && a.shown.size() == 400 ? 0 : 4;
 }
 
@@ -62,7 +66,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_CHAR: if (GetKeyState(VK_CONTROL) >= 0 || GetKeyState(VK_MENU) < 0) app->type(wchar_t(a)); again(); return 0;
     case WM_DROPFILES: { auto d = reinterpret_cast<HDROP>(a); std::vector<fs::path> l; UINT n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0); for (UINT i = 0; i < n; i++) { std::wstring s(DragQueryFileW(d, i, nullptr, 0) + 1, 0); DragQueryFileW(d, i, s.data(), UINT(s.size())); s.pop_back(); l.push_back(s); } DragFinish(d); app->readMod(l); again(); return 0; }
     case WM_APP: app->deliver(); again(); return 0;
-    case WM_CLOSE: if (app->leave()) { app->closeMovie(); DestroyWindow(w); } return 0;
+    case WM_CLOSE: if (app->leave()) { app->leaveCity(); app->closeMovie(); DestroyWindow(w); } return 0;
     case WM_DESTROY: PostQuitMessage(0); return 0;
     } } catch (const std::exception& e) { ValidateRect(w, nullptr); app = nullptr; MessageBoxW(w, wide(e.what()).c_str(), L"WinIV has to close", MB_ICONERROR); ExitProcess(1); }
     return DefWindowProcW(w, m, a, b);
