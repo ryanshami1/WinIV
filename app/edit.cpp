@@ -2,6 +2,7 @@
 #include "app.h"
 #include "../src/edit.h"
 #include <wincodec.h>
+#include <uxtheme.h>
 
 Picture loadPicture(const fs::path& p) {
     ComPtr<IWICImagingFactory> f; ok(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f)), "pictures"); ComPtr<IWICBitmapDecoder> d; ComPtr<IWICBitmapFrameDecode> one; ComPtr<IWICFormatConverter> c; UINT w = 0, h = 0;
@@ -29,8 +30,8 @@ TextWindow::TextWindow(HWND owner, const std::wstring& title, const std::wstring
     // The words go in before the window gets its size, so nothing is drawn twice.
     window = CreateWindowExW(0, L"WinIVText", title.c_str(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x, y, ww, hh, owner, nullptr, me, this); if (!window) throw iv::Problem("The window couldn't be opened."); BOOL dark = TRUE; DwmSetWindowAttribute(window, 20, &dark, sizeof dark);
     edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_WANTRETURN | ES_NOHIDESEL | (brief ? ES_AUTOVSCROLL : WS_HSCROLL | ES_AUTOHSCROLL | ES_AUTOVSCROLL), 0, 0, 10, 10, window, nullptr, me, nullptr); yes = CreateWindowExW(0, L"BUTTON", L"keep it", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 10, 10, window, nullptr, me, nullptr); no = CreateWindowExW(0, L"BUTTON", L"cancel", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 10, 10, window, nullptr, me, nullptr);
-    SendMessageW(edit, WM_SETFONT, WPARAM(brief ? face : fixed), 0); SendMessageW(edit, EM_SETLIMITTEXT, 0x7FFFFFFE, 0); int tab = 16; SendMessageW(edit, EM_SETTABSTOPS, 1, LPARAM(&tab)); std::wstring s; s.reserve(text.size() + 1000); for (size_t i = 0; i < text.size(); i++) { if (text[i] == L'\n' && (!i || text[i - 1] != L'\r')) s += L'\r'; s += text[i]; } SetWindowTextW(edit, s.c_str());
-    RECT c; GetClientRect(window, &c); SendMessageW(window, WM_SIZE, 0, MAKELPARAM(c.right, c.bottom)); auto at = SendMessageW(edit, EM_LINEINDEX, line, 0); if (at > 0) { SendMessageW(edit, EM_SETSEL, WPARAM(at), at); SendMessageW(edit, EM_SCROLLCARET, 0, 0); } SendMessageW(edit, EM_SETMODIFY, FALSE, 0);
+    SetWindowTheme(edit, L"DarkMode_Explorer", nullptr); SendMessageW(edit, WM_SETFONT, WPARAM(brief ? face : fixed), 0); SendMessageW(edit, EM_SETLIMITTEXT, 0x7FFFFFFE, 0); int tab = 16; SendMessageW(edit, EM_SETTABSTOPS, 1, LPARAM(&tab)); std::wstring s; s.reserve(text.size() + 1000); for (size_t i = 0; i < text.size(); i++) { if (text[i] == L'\n' && (!i || text[i - 1] != L'\r')) s += L'\r'; s += text[i]; } SetWindowTextW(edit, s.c_str());
+    RECT c; GetClientRect(window, &c); SendMessageW(window, WM_SIZE, 0, MAKELPARAM(c.right, c.bottom)); auto at = SendMessageW(edit, EM_LINEINDEX, line, 0); if (at > 0) { SendMessageW(edit, EM_SETSEL, WPARAM(at), at); SendMessageW(edit, EM_LINESCROLL, 0, LPARAM(line > 8 ? line - 8 : 0) - SendMessageW(edit, EM_GETFIRSTVISIBLELINE, 0, 0)); } SendMessageW(edit, EM_SETMODIFY, FALSE, 0);
 }
 TextWindow::~TextWindow() { if (window) DestroyWindow(window); DeleteObject(back); DeleteObject(face); DeleteObject(fixed); }
 std::wstring TextWindow::text() const { std::wstring s(size_t(GetWindowTextLengthW(edit)) + 1, 0); s.resize(size_t(GetWindowTextW(edit, s.data(), int(s.size())))); std::wstring o; o.reserve(s.size()); for (size_t i = 0; i < s.size(); i++) if (s[i] != L'\r' || i + 1 >= s.size() || s[i + 1] != L'\n') o += s[i]; return o; }
