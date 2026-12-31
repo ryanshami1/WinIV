@@ -45,6 +45,33 @@ struct WebSheet {
     using Size = std::function<std::pair<int, int>(const std::string&)>; /* how big a picture is */ WebSheet() = default; WebSheet(const WebBox& body, const Letters& l, const Size& s);
     std::string link(double x, double y) const; using Find = std::function<const Photo*(const std::string&)>; /* `kx` and `ky` dots for each of the page's own, from `top` on */ void draw(Photo& p, const Letters& l, const Find& f, double kx, double ky, double top, const Frame& clip, const std::string& over) const;
 };
+/// The game's internet as a whole: its pages, their scripts, and every picture they use.
+class WebWorld {
+public:
+    static constexpr const char *home = "www.eyefind.info", *mail = "mail.eyefind.info", *wrong = "www.eyefind.info/error.html", *desktop = "hidden/OScafe.html";
+    /// `from` is the folder of the game it is about: nothing for GTA IV, `TLAD/` or `TBoGT/` for the episodes. They have websites of their own, and share the others.
+    explicit WebWorld(std::shared_ptr<const Library> l, const std::string& from = ""); const std::shared_ptr<const Library> lib; const std::string from; Letters letters; std::vector<int32_t> adverts; int episode() const { return from.empty() ? 0 : from[1] == 'L' ? 1 : 2; } static bool has(const Library& l, const std::string& from, const std::string& address = "");
+    std::shared_ptr<const WebPage> page(const std::string& address); bool exists(const std::string& address) const; /* the whole address of a link: a few only name another page of the same site */ std::string full(const std::string& link, const std::string& at) const; std::shared_ptr<WebMemory> memory(const Data* save, uint32_t luck) const;
+    /// Starts the script that belongs to an address. Pages without one stay as they are.
+    std::unique_ptr<WebScript> script(const std::string& address, std::shared_ptr<WebMemory> m, const std::vector<int32_t>& numbers, const std::string& asked) const;
+    /// A page with what its script wrote, laid out. The places every page can have are filled as well: its adverts, and on the desktop the two things to click.
+    WebSheet sheet(const WebPage& p, const std::string& address, const WebMemory& m, const std::map<std::string, std::string>& filled); /* by its path: `p/<page>/<name>` is one of a page's own, `t/<file>/<name>` is from the game's texture files */ const Photo* picture(const std::string& path);
+    /// Websites that were made with WinIV, by the path of each page's file.
+    std::map<std::string, Data> made; std::vector<std::string> all() const; static std::string folder(const std::string& address);
+private:
+    std::string word(const std::string& label) const; const Item* file(const std::string& path) const; std::unordered_map<std::string, const Item*> files; WebScript::Table texts; std::map<std::string, WebScript::Table> tables; std::unordered_map<uint32_t, std::string> names; std::map<std::string, std::shared_ptr<const WebPage>> pages; std::map<std::string, std::map<std::string, Photo>> sheets;
+};
+/// The computer in an internet café, with its screen, browser and mouse. What the game would do because of a click is only shown; the saved game stays as it is. Places on the screen go from 0 to 1.
+class Cafe {
+public:
+    explicit Cafe(std::shared_ptr<WebWorld> w, const Data* save = nullptr, uint32_t luck = 1); std::shared_ptr<WebWorld> world; std::shared_ptr<WebMemory> memory; std::string address, url; bool desk = true, waiting = false, changed = true; std::optional<std::string> typing; std::vector<WebScript::Sound> sounds; std::string trouble;
+    void visit(const std::string& a, const std::vector<int32_t>& numbers = {}); void go(int by); bool can(int by) const { return spot + by > 0 && spot + by < int(past.size()); } /* an address that was typed and isn't here may be somewhere else; true if so */ std::function<bool(const std::string&)> elsewhere; /* `t` is any clock in seconds; lets the page's script go on */ void step(double t);
+    void mouse(double x, double y); void press(double x, double y); void drag(double y); void release() { held.reset(); } void wheel(double lines); void type(char32_t c); enum class Key { enter, erase, escape, up, down, pageUp, pageDown, home, end }; void key(Key k); /* for checks: clicks a link by its address */ bool follow(const std::string& link);
+    /// The screen without the mouse pointer. It has to be 16 by 9.
+    void draw(Photo& p); const Photo* pointer(); WebSheet sheet; double high() const { return desk ? 640 : 537.6; } double top() const { return at; } std::string over;
+private:
+    struct Visit { std::string address; std::vector<int32_t> numbers; }; std::vector<Visit> past; int spot = 0; std::shared_ptr<const WebPage> shown; std::unique_ptr<WebScript> script; double at = 0, clock = 0, ready = 0, next = 0; bool opening = false; std::optional<double> held; void open(); void show(); void lay(); void link(const std::string& h); void hear(); bool moved(); void scroll(double d); double whole() const { return std::max(high(), sheet.height); } std::string button(double x, double y) const;
+};
 /// Turns what a script wrote into boxes. `around` is the style of the place it goes into; `folder` is where the page's own pictures are.
 std::vector<WebBox> webParts(const std::string& html, const WebStyle& around, WebBox::Kind in, const std::map<std::pair<uint32_t, int>, WebPage::Rule>& rules, const std::string& folder, const std::function<std::string(const std::string&)>& words);
 } // namespace iv

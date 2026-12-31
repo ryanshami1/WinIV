@@ -1,5 +1,6 @@
 // WinIV: where it starts, and the pictures the build machine takes of every page.
 #include "app.h"
+#include <dbghelp.h>
 #include "../src/stroll.h"
 
 /// The made-up street with a few cars' lights in it.
@@ -79,6 +80,8 @@ static int shots(const fs::path& to) {
     { // television without a film, and a made-up channel list
         a.go(App::Page::tv); a.draw(); if (!a.telly.have.empty()) return 75; a.telly.have = {0, 1, 2, 3, 4, 5}; a.watchTV(0, 1000); for (int i = 0; i < 500 && a.telly.set->now().trouble.empty(); i++) Sleep(5); if (a.telly.set->now().trouble.empty()) return 76; auto p = std::make_shared<iv::Photo>(64, 48); for (size_t i = 0; i < p->rgba.size(); i++) p->rgba[i] = i % 4 == 3 ? 255 : uint8_t(i / 48); a.telly.shown = {64, 48, p->rgba}; a.telly.image = p; a.draw(); shoot("zp-tv.png"); a.tvKey(VK_SPACE); a.telly.stage = true; a.draw(); a.stopTV(); a.telly.stage = false;
         a.go(App::Page::scenes); a.draw(); if (!a.reel) return 77; a.playBill({"nothing", "TLAD/none"}); if (!a.bill.empty() || a.movie) return 78; a.go(App::Page::start); a.telly.of.reset(); }
+    { // the internet café without a game, and with a page of our own
+        a.go(App::Page::web); a.desk.of = a.lib; a.draw(); a.draw(); if (a.net.cafe || a.net.wrong.empty()) return 79; shoot("zq-no web.png"); auto w2 = std::make_shared<iv::WebWorld>(a.lib); auto c = std::make_shared<iv::Cafe>(w2); a.net.cafe = c; a.net.wrong.clear(); c->step(1); c->step(2); if (c->waiting || c->trouble.empty()) return 80; c->desk = false; c->url = "www.winiv.example"; iv::WebBox body; body.kind = iv::WebBox::Kind::block; iv::WebStyle st; body.kids = iv::webParts("<table width=\"640\" height=\"300\" bgcolor=\"#2d89ef\"><tr><td width=\"200\"></td><td align=\"center\" bgcolor=\"#ffc40d\"><a href=\"5\">click</a><br/>here</td></tr></table>", st, iv::WebBox::Kind::inside, {}, "p/x", [](const std::string&) { return std::string(); }); c->sheet = iv::WebSheet(body, w2->letters, [](const std::string&) { return std::pair(0, 0); }); if (c->sheet.height != 300 || c->sheet.marks.size() != 3 || c->sheet.marks[2].at.w != 440) return 81; c->changed = true; a.draw(); shoot("zq-web.png"); a.webKey(VK_DOWN); a.type(L'x'); a.go(App::Page::start); a.net = {}; a.desk = {}; }
     a.go(App::Page::files); a.open(2); if (safeName("..\\..\\x/y") != ".._.._x_y" || safeName("..") != "_" || safeName("nul") != "_nul") return 5; if (a.shown.size() != 400) return 3; a.type(L'9'); bool less = a.shown.size() < 400 && !a.shown.empty(); a.type(8); return less && a.shown.size() == 400 ? 0 : 4;
 }
 
@@ -107,8 +110,16 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
     } } catch (const std::exception& e) { ValidateRect(w, nullptr); app = nullptr; MessageBoxW(w, wide(e.what()).c_str(), L"WinIV has to close", MB_ICONERROR); ExitProcess(1); }
     return DefWindowProcW(w, m, a, b);
 }
+/// For the tests: where it stopped, by the names in the .pdb file next to it.
+static fs::path notes;
+static LONG WINAPI stopped(EXCEPTION_POINTERS* x) {
+    std::ofstream o(notes / "problem.txt"); auto p = GetCurrentProcess(); SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME); SymInitializeW(p, nullptr, TRUE); o << "error: stopped by " << std::hex << x->ExceptionRecord->ExceptionCode << std::dec << "\n"; auto c = *x->ContextRecord; STACKFRAME64 f{}; f.AddrPC = {c.Rip, 0, AddrModeFlat}; f.AddrFrame = {c.Rbp, 0, AddrModeFlat}; f.AddrStack = {c.Rsp, 0, AddrModeFlat};
+    for (int i = 0; i < 24 && StackWalk64(IMAGE_FILE_MACHINE_AMD64, p, GetCurrentThread(), &f, &c, nullptr, SymFunctionTableAccess64, SymGetModuleBase64, nullptr) && f.AddrPC.Offset; i++) { alignas(SYMBOL_INFO) char b[sizeof(SYMBOL_INFO) + 512]{}; auto s = reinterpret_cast<SYMBOL_INFO*>(b); s->SizeOfStruct = sizeof(SYMBOL_INFO); s->MaxNameLen = 500; IMAGEHLP_LINE64 l{sizeof(IMAGEHLP_LINE64)}; DWORD k = 0; DWORD64 d = 0; o << "error:   " << (SymFromAddr(p, f.AddrPC.Offset, &d, s) ? s->Name : "?"); if (SymGetLineFromAddr64(p, f.AddrPC.Offset, &k, &l)) o << " line " << l.LineNumber; o << "\n"; }
+    return EXCEPTION_EXECUTE_HANDLER;
+}
 int WINAPI wWinMain(HINSTANCE me, HINSTANCE, PWSTR, int show) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE); int n = 0; auto args = CommandLineToArgvW(GetCommandLineW(), &n);
+    if (n > 3 && !wcscmp(args[1], L"--tour")) { notes = args[2]; SetUnhandledExceptionFilter(stopped); } if (n > 2 && !wcscmp(args[1], L"--shots")) { notes = args[2]; SetUnhandledExceptionFilter(stopped); }
     if (n > 3 && !wcscmp(args[1], L"--tour")) return tour(args[2], args[3]);
     if (n > 2 && !wcscmp(args[1], L"--shots")) { try { return shots(args[2]); } catch (const std::exception& e) { std::ofstream(fs::path(args[2]) / "problem.txt") << e.what() << "\n"; return 1; } }
     static App a; BOOL anim = TRUE; SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &anim, 0); a.calm = !anim;
