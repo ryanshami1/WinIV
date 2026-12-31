@@ -86,6 +86,7 @@ void Gpu::text(const std::wstring& s, Box b, float size, uint32_t c, float a, in
     dc->DrawText(s.data(), UINT32(s.size()), f, b.rect(), ink(c, a), wrap ? D2D1_DRAW_TEXT_OPTIONS_CLIP : D2D1_DRAW_TEXT_OPTIONS_NONE);
 }
 float Gpu::width(const std::wstring& s, float size, int weight) { auto f = format(size, weight, false); f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP); f->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING); ComPtr<IDWriteTextLayout> l; ok(write->CreateTextLayout(s.data(), UINT32(s.size()), f, 10000, 200, &l), "Measuring text"); DWRITE_TEXT_METRICS m; l->GetMetrics(&m); return m.widthIncludingTrailingWhitespace; }
+void Gpu::icon(wchar_t c, Box b, float size, uint32_t rgb, float a) { auto& f = signs[int(size * 10)]; if (!f) { ok(write->CreateTextFormat(L"Segoe MDL2 Assets", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", &f), "Making a font"); f->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING); f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR); f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP); } dc->DrawText(&c, 1, f.Get(), b.rect(), ink(rgb, a)); }
 void Gpu::logo(Box b, bool dark) {
     float k = b.w / 840; auto at = [&](float x, float y) { return D2D1::Point2F(b.x + (x - 92) * k, b.y + (y - 92) * k); };
     auto sq = [&](float x, float y, uint32_t c) { auto p = at(x, y); fill({p.x, p.y, 408 * k, 408 * k}, c); }; sq(92, 92, 0xF65022); sq(524, 92, 0x80BA01); sq(92, 524, 0x02A4EF); sq(524, 524, 0xFFB902);

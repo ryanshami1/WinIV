@@ -50,6 +50,7 @@ public:
     /// `align`: 0 left, 1 middle, 2 right.
     void text(const std::wstring& s, Box b, float size, uint32_t rgb = 0xFFFFFF, float a = 1, int weight = 400, int align = 0, bool wrap = false, bool fixed = false);
     float width(const std::wstring& s, float size, int weight = 400);
+    /* one of the signs that come with Windows, by its number in Segoe MDL2 Assets */ void icon(wchar_t c, Box b, float size, uint32_t rgb = 0xFFFFFF, float a = 1);
     void logo(Box b, bool dark);
     void picture(const Picture& p, Box b);
     /// A small picture that stays the same, such as a logo. Several can be on a page.
@@ -69,7 +70,7 @@ private:
     void target(); void upload(const Scene& s); void room(UINT w, UINT h);
     ComPtr<ID3D11Device> dev; ComPtr<ID3D11DeviceContext> ctx; ComPtr<ID2D1Factory1> d2d; ComPtr<ID2D1Device> dd; ComPtr<ID2D1DeviceContext> dc; ComPtr<IDWriteFactory> write;
     ComPtr<IDXGISwapChain1> chain; ComPtr<ID3D11Texture2D> off; ComPtr<ID2D1SolidColorBrush> brush; ComPtr<ID2D1Bitmap1> back;
-    std::map<std::tuple<int, int, bool>, ComPtr<IDWriteTextFormat>> formats;
+    std::map<std::tuple<int, int, bool>, ComPtr<IDWriteTextFormat>> formats; std::map<int, ComPtr<IDWriteTextFormat>> signs;
     const Picture* shown = nullptr; ComPtr<ID2D1Bitmap1> bitmap; std::map<const Picture*, ComPtr<ID2D1Bitmap1>> images;
     const Scene* loaded = nullptr; std::vector<Part> parts; std::map<std::string, ComPtr<ID3D11ShaderResourceView>> worn; float scale = 1;
     ComPtr<ID3D11VertexShader> vs; ComPtr<ID3D11PixelShader> ps; ComPtr<ID3D11InputLayout> layout; ComPtr<ID3D11Buffer> knobs, joints; ComPtr<ID3D11SamplerState> sampler; ComPtr<ID3D11RasterizerState> both; ComPtr<ID3D11BlendState> mix; ComPtr<ID3D11DepthStencilState> look; ComPtr<ID3D11ShaderResourceView> white;

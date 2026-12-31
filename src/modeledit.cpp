@@ -27,7 +27,7 @@ Data Growing::file() const { Data a = v, b = p; uint32_t f = pages(a, vs) | page
 // Textures ---------------------------------------------------------------------------
 namespace {
 /// The marks real textures and their shelf carry; they come from the player's own files.
-struct Marks { uint32_t shelf, texture; explicit Marks(const Data& d) { auto r = Resource::open(d); auto a = r && r->type == 8 ? r->ptr(24) : std::nullopt; auto t = a ? r->ptr(*a) : a; if (!t) throw Problem("WinIV needs one of the game's texture files to make new ones."); shelf = r->v.u32(0); texture = r->v.u32(*t); } };
+struct Marks { uint32_t shelf, texture; Marks(uint32_t a, uint32_t b) : shelf(a), texture(b) {} explicit Marks(const Data& d) { auto r = Resource::open(d); auto a = r && r->type == 8 ? r->ptr(24) : std::nullopt; auto t = a ? r->ptr(*a) : a; if (!t) throw Problem("WinIV needs one of the game's texture files to make new ones."); shelf = r->v.u32(0); texture = r->v.u32(*t); } };
 int near2(int n) { int s = 4; while (s < 2048 && s * 3 / 2 <= n) s *= 2; return s; }
 template <class T> void poke(Data& b, size_t o, T x) { std::memcpy(b.data() + o, &x, sizeof x); }
 void shelve(Growing& f, size_t o, const std::vector<NewPicture>& l, const Marks& m, const std::set<std::string>& without) {
@@ -40,6 +40,7 @@ void shelve(Growing& f, size_t o, const std::vector<NewPicture>& l, const Marks&
     if (all.empty()) throw Problem("A texture file can't be empty."); std::vector<uint32_t> keys; std::vector<size_t> at; for (auto& [q, t] : all) { keys.push_back(q); at.push_back(t); } auto n = uint16_t(keys.size()); f.link(o + 16, f.numbers(keys)); f.set(o + 20, n); f.set(o + 22, n); f.link(o + 24, f.links(at)); f.set(o + 28, n); f.set(o + 30, n);
 }
 }
+void shelve(Growing& f, size_t o, const std::vector<NewPicture>& l, uint32_t a, uint32_t b) { shelve(f, o, l, Marks(a, b), {}); }
 Data changedTextures(const Data& file, const std::vector<NewPicture>& add, const std::set<std::string>& without) { Growing f(file); Marks m(file); auto r = Resource::open(file); for (auto& [k, t] : textures(*r)) { bool gone = without.count(t.name) > 0; for (auto& x : add) gone = gone || lower(x.name) == t.name; if (gone) f.drop(t.at, t.data.size()); } shelve(f, 0, add, m, without); return f.file(); }
 
 // Models -----------------------------------------------------------------------------

@@ -38,7 +38,7 @@ std::string plainName(const std::string& s);
 class Growing {
 public:
     Data v, p; uint32_t type = 0;
-    explicit Growing(const Data& d);
+    explicit Growing(const Data& d); /* a new one with nothing in it yet */ Growing(uint32_t t, uint32_t u) : type(t), top(u), vs(0), ps(0) {}
     template <class T> T get(size_t o) const { T x; if (o + sizeof x > v.size()) throw Problem("This file is damaged."); std::memcpy(&x, v.data() + o, sizeof x); return x; }
     uint32_t u32(size_t o) const { return get<uint32_t>(o); } size_t u16(size_t o) const { return get<uint16_t>(o); } size_t u8(size_t o) const { return get<uint8_t>(o); }
     std::optional<size_t> ptr(size_t o) const, phys(size_t o) const; std::vector<size_t> list(size_t o) const; std::string str(size_t o) const; Data bytes(size_t o, size_t n) const;
@@ -57,6 +57,9 @@ private:
 struct NewPicture { std::string name; Rgba picture; };
 /// Adds pictures as textures to a .wtd, in place of any with the same name, and takes `without` out.
 Data changedTextures(const Data& file, const std::vector<NewPicture>& add, const std::set<std::string>& without = {});
+
+/// Puts pictures on the shelf at `o`, with the marks real ones carry.
+void shelve(Growing& f, size_t o, const std::vector<NewPicture>& l, uint32_t shelf, uint32_t texture);
 
 struct NewModel { Data data; std::vector<std::string> notes; };
 /// Puts a shape in place of the model that starts at `at`. The file keeps its bones, its materials and everything else about it. `like` is any texture file of the game, needed when new pictures come along; `load` opens a picture.

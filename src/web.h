@@ -57,20 +57,25 @@ public:
     /// A page with what its script wrote, laid out. The places every page can have are filled as well: its adverts, and on the desktop the two things to click.
     WebSheet sheet(const WebPage& p, const std::string& address, const WebMemory& m, const std::map<std::string, std::string>& filled); /* by its path: `p/<page>/<name>` is one of a page's own, `t/<file>/<name>` is from the game's texture files */ const Photo* picture(const std::string& path);
     /// Websites that were made with WinIV, by the path of each page's file.
-    std::map<std::string, Data> made; std::vector<std::string> all() const; static std::string folder(const std::string& address);
+    std::map<std::string, Data> made; void put(const std::vector<Write>& w); std::vector<std::string> all() const; static std::string folder(const std::string& address);
 private:
     std::string word(const std::string& label) const; const Item* file(const std::string& path) const; std::unordered_map<std::string, const Item*> files; WebScript::Table texts; std::map<std::string, WebScript::Table> tables; std::unordered_map<uint32_t, std::string> names; std::map<std::string, std::shared_ptr<const WebPage>> pages; std::map<std::string, std::map<std::string, Photo>> sheets;
+};
+/// A website that isn't one of the game's files but answers for itself, with places to type into.
+class CafeSite {
+public:
+    using Rules = std::map<std::pair<uint32_t, int>, WebPage::Rule>; virtual ~CafeSite() = default; virtual bool owns(const std::string& address) const = 0; virtual std::string html() = 0; virtual const Rules& rules() const = 0; /* the answer is an address to go to; `up`: the page is another one now */ virtual std::optional<std::string> click(const std::string& link, bool& up) = 0; virtual bool typing() const = 0; virtual void leave() = 0; virtual void type(const std::string& c) = 0; virtual void erase() = 0; virtual void enter() = 0;
 };
 /// The computer in an internet café, with its screen, browser and mouse. What the game would do because of a click is only shown; the saved game stays as it is. Places on the screen go from 0 to 1.
 class Cafe {
 public:
     explicit Cafe(std::shared_ptr<WebWorld> w, const Data* save = nullptr, uint32_t luck = 1); std::shared_ptr<WebWorld> world; std::shared_ptr<WebMemory> memory; std::string address, url; bool desk = true, waiting = false, changed = true; std::optional<std::string> typing; std::vector<WebScript::Sound> sounds; std::string trouble;
-    void visit(const std::string& a, const std::vector<int32_t>& numbers = {}); void go(int by); bool can(int by) const { return spot + by > 0 && spot + by < int(past.size()); } /* an address that was typed and isn't here may be somewhere else; true if so */ std::function<bool(const std::string&)> elsewhere; /* `t` is any clock in seconds; lets the page's script go on */ void step(double t);
+    void visit(const std::string& a, const std::vector<int32_t>& numbers = {}); void go(int by); bool can(int by) const { return spot + by > 0 && spot + by < int(past.size()); } /* an address that was typed and isn't here may be somewhere else; true if so */ std::function<bool(const std::string&)> elsewhere; std::shared_ptr<CafeSite> own; /* `t` is any clock in seconds; lets the page's script go on */ void step(double t);
     void mouse(double x, double y); void press(double x, double y); void drag(double y); void release() { held.reset(); } void wheel(double lines); void type(char32_t c); enum class Key { enter, erase, escape, up, down, pageUp, pageDown, home, end }; void key(Key k); /* for checks: clicks a link by its address */ bool follow(const std::string& link);
     /// The screen without the mouse pointer. It has to be 16 by 9.
     void draw(Photo& p); const Photo* pointer(); WebSheet sheet; double high() const { return desk ? 640 : 537.6; } double top() const { return at; } std::string over;
 private:
-    struct Visit { std::string address; std::vector<int32_t> numbers; }; std::vector<Visit> past; int spot = 0; std::shared_ptr<const WebPage> shown; std::unique_ptr<WebScript> script; double at = 0, clock = 0, ready = 0, next = 0; bool opening = false; std::optional<double> held; void open(); void show(); void lay(); void link(const std::string& h); void hear(); bool moved(); void scroll(double d); double whole() const { return std::max(high(), sheet.height); } std::string button(double x, double y) const;
+    struct Visit { std::string address; std::vector<int32_t> numbers; }; std::vector<Visit> past; int spot = 0; std::shared_ptr<const WebPage> shown; std::unique_ptr<WebScript> script; bool built = false; double at = 0, clock = 0, ready = 0, next = 0; bool opening = false; std::optional<double> held; void open(); void show(); void lay(); void link(const std::string& h); void hear(); bool moved(); void scroll(double d); double whole() const { return std::max(high(), sheet.height); } std::string button(double x, double y) const;
 };
 /// Turns what a script wrote into boxes. `around` is the style of the place it goes into; `folder` is where the page's own pictures are.
 std::vector<WebBox> webParts(const std::string& html, const WebStyle& around, WebBox::Kind in, const std::map<std::pair<uint32_t, int>, WebPage::Rule>& rules, const std::string& folder, const std::function<std::string(const std::string&)>& words);
