@@ -9,6 +9,7 @@ What is there so far:
 - every file in the game's archives, with search
 - a 3D viewer for models and collision, pictures, text, scripts, sounds and music
 - saving files, PNG pictures, OBJ models and WAV sounds
+- changing things: textures, game text and data files, your own 3D models and sounds, and painting straight on a model
 - installing mods, switching them on and off, putting them in order, comparing, and taking them back out
 
 It has been checked against a real game's files on a Mac, but not used with a real game on Windows yet. [PLAN.md](PLAN.md) has what comes next.
