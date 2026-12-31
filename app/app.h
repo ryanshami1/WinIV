@@ -1,7 +1,7 @@
 // WinIV: the window and its pages. Bigger pages have a file of their own.
 #pragma once
-#include "saves.h"
 #include "gpu.h"
+#include "../src/saves.h"
 #include "../src/angles.h"
 #include "../src/ears.h"
 #include "../src/climate.h"

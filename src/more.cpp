@@ -24,7 +24,7 @@ Data Sound::wav() const {
 }
 std::optional<SoundBank> SoundBank::open(Data d, size_t whole) {
     SoundBank k; k.file = Blob(std::move(d)); auto& b = k.file; size_t size = b.size(), n = b.u32(0x10), start = b.u32(0x18), table = 0x1C + 16 * n; if (size < 0x1C || b.u32(0) != 0x1C || b.u32(4) || !n || n >= 20000 || start >= whole || table >= size) return {};
-    for (size_t i = 0; i < n; i++) { size_t q = 0x1C + 16 * i, o = table + b.u32(q), z = b.u32(q + 12); Entry e; e.id = i; e.rate = b.u16(o + 0x18); if (!e.rate) continue; e.hash = b.u32(q + 8); e.samples = b.u32(o + 0x10); e.ogg = b.u32(o + 0x1C) == 0x200; e.data = start + size_t(b.u32(o)); e.bytes = b.u32(o + 0xC); e.states = z > 0x38 ? o + 0x38 : 0; k.entries.push_back(e); }
+    for (size_t i = 0; i < n; i++) { size_t q = 0x1C + 16 * i, o = table + b.u32(q), z = b.u32(q + 12); Entry e; e.id = i; e.rate = b.u16(o + 0x18); if (!e.rate) continue; e.hash = b.u32(q + 8); e.samples = b.u32(o + 0x10); e.ogg = b.u32(o + 0x1C) == 0x200; if (size_t l = b.u32(o + 0x14); l < e.samples) e.loop = l; e.data = start + size_t(b.u32(o)); e.bytes = b.u32(o + 0xC); e.states = z > 0x38 ? o + 0x38 : 0; k.entries.push_back(e); }
     if (k.entries.empty()) return {}; return k;
 }
 std::optional<SoundBank> SoundBank::head(const iv::Entry& f) { if (f.size < 0x41) return {}; Blob h(f.archive->read(f.offset, 0x1C)); if (h.size() < 0x1C || h.u32(0) != 0x1C || h.u32(4)) return {}; size_t start = h.u32(0x18); if (start <= 0x1C || start >= f.size) return {}; return open(f.archive->read(f.offset, start), f.size); }

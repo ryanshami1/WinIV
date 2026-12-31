@@ -14,7 +14,7 @@ class SoundNames {
 public:
     explicit SoundNames(const fs::path& root); std::unordered_map<uint32_t, std::string> words, banks; /* the sounds every car makes: engine loops, horn, doors */ std::map<std::string, std::vector<uint32_t>> cars;
     /// The recordings a named sound ends up playing.
-    std::vector<uint32_t> waves(uint32_t h, int depth = 0) const;
+    std::vector<uint32_t> waves(uint32_t h, int depth = 0) const; /* its bytes in the table, or nothing, and the other sounds it is made of */ const Data* made(uint32_t h) const { auto i = body.find(h); return i == body.end() ? nullptr : &i->second; } std::vector<uint32_t> parts(uint32_t h) const;
 private:
     std::unordered_map<uint32_t, Data> body;
 };

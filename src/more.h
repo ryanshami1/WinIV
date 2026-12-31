@@ -15,7 +15,7 @@ uint32_t sideName(const std::string& name, const char* side);
 struct Sound { int rate = 0; std::vector<int16_t> samples; double seconds() const { return rate > 0 ? double(samples.size() / 2) / rate : 0; } Data wav() const; };
 /// Many short sounds in one file.
 struct SoundBank {
-    struct Entry { size_t id = 0; uint32_t hash = 0; int rate = 0; size_t samples = 0, data = 0, bytes = 0, states = 0; bool ogg = false; double seconds() const { return double(samples) / rate; } };
+    struct Entry { size_t id = 0; uint32_t hash = 0; int rate = 0; size_t samples = 0, data = 0, bytes = 0, states = 0; bool ogg = false; /* where the part that repeats begins */ std::optional<size_t> loop; double seconds() const { return double(samples) / rate; } };
     std::vector<Entry> entries; Blob file;
     static std::optional<SoundBank> open(Data d) { size_t n = d.size(); return open(std::move(d), n); }
     Sound decode(const Entry& e) const;

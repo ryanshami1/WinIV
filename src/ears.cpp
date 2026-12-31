@@ -31,6 +31,7 @@ SoundNames::SoundNames(const fs::path& root) {
 std::vector<uint32_t> SoundNames::waves(uint32_t h, int depth) const {
     auto i = body.find(h); if (depth > 4 || i == body.end() || i->second.size() < 8) return {}; Blob b(i->second); size_t n = b.size(); if (b.u8(0) == 12) return {b.u32(n - 4)}; std::vector<uint32_t> o; for (size_t k = 1; k + 4 <= n;) { uint32_t v = b.u32(k); if (v != h && body.count(v)) { auto l = waves(v, depth + 1); o.insert(o.end(), l.begin(), l.end()); k += 4; } else k++; } return o;
 }
+std::vector<uint32_t> SoundNames::parts(uint32_t h) const { std::vector<uint32_t> o; auto d = made(h); if (!d) return o; Blob b(*d); for (size_t k = 1; k + 4 <= d->size();) { uint32_t v = b.u32(k); if (v != h && body.count(v)) { o.push_back(v); k += 4; } else k++; } return o; }
 
 // The shelf ---------------------------------------------------------------------------
 /// The hash of a word whose beginning is only known by its hash.
