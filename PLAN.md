@@ -8,7 +8,7 @@
 - [x] 6. The city: walking and flying, traffic, people, weather, time, helicopters and planes, its sounds, own cutscenes
 - [x] 7. Changing the city: map editor and the sliders for traffic, people, weather and light
 - [x] 8. Cars, weapons, wardrobe and radio
-- [ ] 9. Saves, phone, TV and the game's websites
-- [ ] 10. Missions: looking through them, the mission maker, playing one in the game
+- [x] 9. Saves, phone, TV and the game's websites
+- [x] 10. Missions: looking through them, the mission maker, playing one in the game
 
 i4 stays with MacIV. On Windows the game itself runs, so nothing here needs Liberty Pro Max; playing a mission has to be done another way.
