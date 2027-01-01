@@ -33,9 +33,15 @@ A cutscene player, file browser and mod installer for Grand Theft Auto IV and it
 - **make mods**: pack your changes into one `.oiv` file, and compare what any mod changes
 - **save** raw files, textures (PNG), models (OBJ), movements (BVH) and sounds (WAV)
 
-![A street in Liberty City](docs/macos-city.webp)
+![A street in Liberty City at night in WinIV](docs/night.webp)
 
-Liberty City from the real game, here in MacIV. Pictures of WinIV itself are on their way.
+| | |
+|---|---|
+| ![A cutscene playing with subtitles](docs/cutscene-1.webp) | ![The start page](docs/start.webp) |
+| ![All the radio stations](docs/radio.webp) | ![A gun from the game in 3D](docs/files-gun.webp) |
+| ![Changing what a weapon does](docs/weapon.webp) | ![Dressing Niko](docs/clothes.webp) |
+
+All of these are WinIV on a Windows PC, showing the real game.
 
 WinIV only reads the game until you install a mod or change something yourself. It asks before the first change.
 
