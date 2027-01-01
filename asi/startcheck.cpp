@@ -1,6 +1,7 @@
 // Tries WinIVStart.asi's two changes on a made-up game: the same few instructions in the same places, around stand-ins for the game's functions.
 #include "start.h"
 #include <cstdio>
+#include <initializer_list>
 static int menuSaid = -1, scans = 0, answer = 0; static void __cdecl fakeMenu(int s) { menuSaid = s; } static int __cdecl fakeSaves() { scans++; return answer; }
 static void put(uint8_t* p, std::initializer_list<uint8_t> l) { for (auto b : l) *p++ = b; }
 static void jump(uint8_t* p, const void* to) { *p = 0xE9; auto d = int32_t(reinterpret_cast<intptr_t>(to) - reinterpret_cast<intptr_t>(p + 5)); std::memcpy(p + 1, &d, 4); }
