@@ -200,7 +200,7 @@ Open a file on the files page:
 
 ## What doesn't work
 
-- **Not tried in the real game on Windows yet:** playing missions, websites you made, and loading a save that WinIV changed. Every page has been opened with a real game on a PC, and installing and undoing mods is tested on a copy of the game.
+- **Not tried in the real game on Windows yet:** playing missions, and websites you made. A save with its islands opened and missions marked as completed has been played. Every page has been opened with a real game on a PC, and installing and undoing mods is tested on a copy of the game.
 - Files that FusionFix brings in its own archives aren't shown.
 - Scripts and collision can be looked at, not changed.
 - A building you move leaves its walls behind, and your own models can be walked through.
