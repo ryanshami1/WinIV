@@ -6,9 +6,7 @@
 
 <p align="center"><b>The easy way to explore GTA IV on your PC</b></p>
 
-<p align="center"><a href="https://ryanshami1.github.io/WinIV/">Website</a> · <a href="https://github.com/ryanshami1/MacIV">MacIV for Mac</a></p>
-
-> **There's no download yet.** All the parts are built, and WinIV comes out together with MacIV 1.0. Until then you can [build it yourself](#build-it-yourself).
+<p align="center"><a href="https://ryanshami1.github.io/WinIV/">Website</a> · <a href="https://github.com/ryanshami1/WinIV/releases/latest">Download</a> · <a href="https://github.com/ryanshami1/MacIV">MacIV for Mac</a></p>
 
 A cutscene player, file browser and mod installer for Grand Theft Auto IV and its two episodes on Windows. It is [MacIV](https://github.com/ryanshami1/MacIV) written again in C++. It opens your own install and lets you
 
@@ -51,7 +49,6 @@ WinIV only reads the game until you install a mod or change something yourself. 
 
 - a 64-bit PC with Windows 10 or 11
 - your own copy of Grand Theft Auto IV, version 1.0.8.0. It has been tried with The Complete Edition; other versions haven't.
-- Visual Studio 2022, as long as there is no download
 
 No game files are included here. The archive key isn't included either: WinIV finds it inside your own `GTAIV.exe`.
 
@@ -69,7 +66,10 @@ Steam and the Rockstar Games Launcher give you a newer version. Zolika's zip put
 
 ### 2. Open WinIV
 
-[Build it](#build-it-yourself) and open `build\Release\WinIV.exe`. It looks for the game in Steam's and Rockstar's usual folders. If yours is somewhere else, choose the folder that has `GTAIV.exe` in it.
+1. Download WinIV from [Releases](https://github.com/ryanshami1/WinIV/releases/latest) and unpack it where you like. There is nothing to install.
+2. Open `WinIV.exe`. WinIV is new and isn't signed with a paid certificate, so Windows may warn you that it doesn't know it. If you'd rather not run it, you can read the source and [build it yourself](#build-it-yourself).
+
+It looks for the game in Steam's and Rockstar's usual folders. If yours is somewhere else, choose the folder that has `GTAIV.exe` in it.
 
 ## Keys
 
@@ -149,7 +149,7 @@ Sit down at an internet café. The game's websites are laid out from your own ga
 To make your own website, press *make a website*, or build one on `www.websitebuilder.com` at the café. Put together headings, text, pictures and links.
 
 - **Put it in the game** installs it like a mod. In the game, sit down at a tw@ café, click the address bar and type your address.
-- **Send it in** saves it as a zip file for the [tw@ website](https://ryanshami1.github.io/twat/). It isn't taking websites yet; that starts when WinIV comes out.
+- **Send it in** saves it as a zip file for the [tw@ website](https://ryanshami1.github.io/twat/). It goes online there once it has been approved.
 
 ## Playing in the game
 
