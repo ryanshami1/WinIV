@@ -2,8 +2,8 @@
 1 ICON "logo.ico"
 2 RCDATA "WinIVStart.asi"
 1 VERSIONINFO
-FILEVERSION 0,1,0,0
-PRODUCTVERSION 0,1,0,0
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -13,11 +13,11 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "ryanshami1"
       VALUE "FileDescription", "WinIV, a file browser for GTA IV"
-      VALUE "FileVersion", "0.1.0"
+      VALUE "FileVersion", "1.0.0"
       VALUE "InternalName", "WinIV"
       VALUE "OriginalFilename", "WinIV.exe"
       VALUE "ProductName", "WinIV"
-      VALUE "ProductVersion", "0.1.0"
+      VALUE "ProductVersion", "1.0.0"
     END
   END
   BLOCK "VarFileInfo"

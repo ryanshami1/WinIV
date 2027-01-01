@@ -39,6 +39,12 @@ jobs:
         with:
           name: pictures
           path: shots
+      # The program itself, exactly as it goes into a release.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinIV
+          path: build/Release/WinIV.exe
+          if-no-files-found: error
       # What Windows' own virus scanner says about the finished programs.
       - shell: pwsh
         run: |
