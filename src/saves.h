@@ -30,7 +30,7 @@ private:
     /// The plan of the whole story, and where each character's part of it is. WinIV goes through it the way the game does, but without playing.
     class Story {
     public:
-        Story() = default; Story(const Numbers& now, const Library& lib); std::vector<int> done; /* goes on until this mission is done */ bool finish(int s, int mission); Numbers written() const; /* the icon on the map of the mission each character has waiting, if any */ static std::vector<int32_t> waiting(const Numbers& g); static bool insert(const std::vector<std::pair<int, int>>& steps, Numbers& g);
+        Story() = default; Story(const Numbers& now, const Library& lib); std::vector<int> done; /* goes on until this mission is done */ bool finish(int s, int mission); std::set<int> opened() const { return open; } Numbers written() const; /* the icon on the map of the mission each character has waiting, if any */ static std::vector<int32_t> waiting(const Numbers& g); static bool insert(const std::vector<std::pair<int, int>>& steps, Numbers& g);
     private:
         struct Step { int code, arg, mission; std::string label; }; enum class Part { idle, on, over }; std::shared_ptr<const Numbers> g; std::shared_ptr<const std::vector<std::vector<Step>>> steps; std::vector<Part> part; std::vector<int> at; std::vector<std::optional<int>> from; std::vector<std::set<int>> ran; std::set<int> flags, signals, open, busy; std::map<int, std::pair<int, int>> paused; int level = 0, tries = 0;
         bool reach(int s, int stop); bool any(const std::function<bool(const Step&)>& fits); std::optional<int> trigger(int s, int mission) const;
