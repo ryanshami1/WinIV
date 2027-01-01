@@ -156,8 +156,8 @@ To make your own website, press *make a website*, or build one on `www.websitebu
 On Windows the real game runs by itself, so WinIV needs nothing else for this. It puts the mission at the start of a **new game**.
 
 1. On the missions page, pick a mission and press *play it in the game*. A cutscene has the same button, and *play here in the game* in the city takes you to that spot with the things you placed nearby.
-2. Start the game and begin a new game.
-3. When you are done, quit the game and press *take it out*. A new game then begins as it always did.
+2. Press *start the game*. If your game has an ASI loader, which FusionFix brings, the mission begins by itself. Otherwise, and for the two episodes, begin a new game in the menu.
+3. When you are done, quit the game and press *take it out*. Until then the game goes to the mission every time you start it. Afterwards it begins as it always did.
 
 Your saves stay as they are unless you save over them in the game, so copy the ones you care about first. Because a mission starts from a new game, some weapons, calls or places may be missing.
 

@@ -53,7 +53,17 @@ target_link_libraries(winiv-fxcheck PRIVATE core)
 add_executable(winiv-modcheck src/modcheck.cpp)
 target_link_libraries(winiv-modcheck PRIVATE core)
 if(WIN32)
+  # The game is a 32-bit program, so what goes into it is built on its own and then put inside WinIV.
+  set(START_DIR "${CMAKE_BINARY_DIR}/asi")
+  set(START_ASI "${START_DIR}/Release/WinIVStart.asi")
+  add_custom_command(OUTPUT "${START_ASI}"
+    COMMAND ${CMAKE_COMMAND} -S "${CMAKE_SOURCE_DIR}/asi" -B "${START_DIR}" -G "${CMAKE_GENERATOR}" -A Win32
+    COMMAND ${CMAKE_COMMAND} --build "${START_DIR}" --config Release
+    DEPENDS asi/CMakeLists.txt asi/start.h asi/start.cpp asi/start.rc asi/startcheck.cpp VERBATIM)
+  add_custom_target(start DEPENDS "${START_ASI}")
+  set_source_files_properties(app/app.rc PROPERTIES OBJECT_DEPENDS "${START_ASI}" INCLUDE_DIRECTORIES "${START_DIR}/Release")
   add_executable(WinIV WIN32 app/main.cpp app/mods.cpp app/edit.cpp app/anim.cpp app/film.cpp app/city.cpp app/making.cpp app/hear.cpp app/change.cpp app/garage.cpp app/radio.cpp app/saves.cpp app/phone.cpp app/tv.cpp app/web.cpp app/site.cpp app/quest.cpp app/tour.cpp app/gpu.cpp app/stage.cpp app/app.rc app/app.manifest)
+  add_dependencies(WinIV start)
   target_link_libraries(WinIV PRIVATE core d3d11 dxgi d2d1 dwrite d3dcompiler windowscodecs ole32 shell32 user32 gdi32 dwmapi advapi32 uuid winmm comctl32 uxtheme comdlg32 dbghelp mfplat mfreadwrite mfuuid delayimp)
   # Some editions of Windows come without the parts that read MP3 and the like. WinIV has to start there too.
   target_link_options(WinIV PRIVATE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll)

@@ -1,0 +1,11 @@
+# The game is a 32-bit program and WinIV isn't, so this small part is built on its own. WinIV's own build does it.
+cmake_minimum_required(VERSION 3.20)
+project(WinIVStart LANGUAGES CXX RC)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+add_compile_options(/utf-8 /W3 /permissive-)
+add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+add_library(WinIVStart SHARED start.cpp start.rc)
+set_target_properties(WinIVStart PROPERTIES SUFFIX ".asi")
+add_executable(winiv-startcheck startcheck.cpp)

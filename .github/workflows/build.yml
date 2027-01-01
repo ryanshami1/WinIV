@@ -13,6 +13,8 @@ jobs:
       - run: cmake -B build -A x64
       - run: cmake --build build --config Release --parallel
       - run: build/Release/winiv-selfcheck.exe
+      # What goes into the running game, tried on a made-up one.
+      - run: build/asi/Release/winiv-startcheck.exe
       # The pages, drawn with made-up things: there is no game here.
       - shell: pwsh
         run: |
@@ -44,7 +46,7 @@ jobs:
           if (-not (Test-Path $m)) { Write-Output "SCAN no scanner here"; exit 0 }
           & $m -SignatureUpdate | Select-Object -Last 2 | ForEach-Object { "SCAN update: $_" }
           foreach ($s in Get-MpComputerStatus -ErrorAction SilentlyContinue) { "SCAN signatures $($s.AntivirusSignatureVersion) from $($s.AntivirusSignatureLastUpdated)" }
-          foreach ($f in Get-ChildItem build/Release/*.exe) {
+          foreach ($f in Get-ChildItem build/Release/*.exe, build/asi/Release/*.asi) {
             & $m -Scan -ScanType 3 -File $f.FullName -DisableRemediation | ForEach-Object { "SCAN $($f.Name): $_" }
             "SCAN $($f.Name) result $LASTEXITCODE, $((Get-FileHash $f).Hash)"
           }
